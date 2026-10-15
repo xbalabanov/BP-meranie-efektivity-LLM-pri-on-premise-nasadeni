@@ -8,7 +8,7 @@ skripty/        compare_frameworks.py (porovnanie frameworkov), finqa_test.py (O
 config/         frameworks.json – príkazy a modely pre jednotlivé frameworky
 data/finqa/     FinQA dataset (MIT, github.com/czyssrs/FinQA) – netreba nič sťahovať
 docs/           zadanie ďalšej úlohy (nový formát výsledkov)
-vysledky/       behy v novom formáte (jeden priečinok = jeden beh)
+vysledky/       behy: run.json, requests.jsonl, monitor.csv, server.log (jeden priečinok = jeden beh)
 stare_vysledky/ výstupy v starom formáte, pilot zo septembra
 ```
 
@@ -16,8 +16,8 @@ stare_vysledky/ výstupy v starom formáte, pilot zo septembra
 
 ```bash
 git pull
-python3 skripty/compare_frameworks.py --n 10 --only ollama
-git add vysledky stare_vysledky && git commit -m "beh: <platforma> <framework>" && git push
+python3 skripty/compare_frameworks.py --n 10 --only ollama     # 3 opakovania, každé vlastný priečinok
+git add vysledky && git commit -m "beh: <platforma> <framework>" && git push
 ```
 
 Skripty používajú len štandardnú knižnicu Pythonu; voliteľne `psutil`, `pynvml` (NVIDIA), `matplotlib`.
