@@ -1,0 +1,61 @@
+{
+  "_poznamka": "Pre férové porovnanie použi vo všetkých GGUF frameworkoch ten istý súbor. enabled=false framework preskočí. Ak start_cmd chýba, skript počká, kým server spustíš ručne. extra_body sa pridá do každej požiadavky.",
+  "context": 16384,
+  "frameworks": [
+    {
+      "name": "llama.cpp",
+      "enabled": true,
+      "api": "openai",
+      "base_url": "http://localhost:8080/v1",
+      "model": "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "start_cmd": "llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99",
+      "stop_cmd": null,
+      "process_names": [
+        "llama-server"
+      ],
+      "extra_body": {}
+    },
+    {
+      "name": "ollama",
+      "enabled": true,
+      "api": "ollama",
+      "base_url": "http://localhost:11434",
+      "model": "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "start_cmd": null,
+      "stop_cmd": "ollama stop hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "process_names": [
+        "ollama"
+      ],
+      "extra_body": {}
+    },
+    {
+      "name": "lmstudio",
+      "enabled": false,
+      "api": "openai",
+      "base_url": "http://localhost:1234/v1",
+      "model": "gemma-4-e4b-it",
+      "start_cmd": "lms server start && lms load gemma-4-e4b-it --context-length 16384 -y",
+      "stop_cmd": "lms unload --all; lms server stop",
+      "process_names": [
+        "LM Studio",
+        "lms"
+      ],
+      "extra_body": {},
+      "_poznamka": "VYPNUTE: model nie je stiahnuty v LM Studio (lms ls). Najprv: lms get unsloth/gemma-4-E4B-it-GGUF, potom zapni."
+    },
+    {
+      "name": "mlx-lm",
+      "enabled": false,
+      "api": "openai",
+      "base_url": "http://localhost:8081/v1",
+      "model": "mlx-community/gemma-4-e4b-it-4bit",
+      "start_cmd": "mlx_lm.server --model mlx-community/gemma-4-e4b-it-4bit --port 8081",
+      "stop_cmd": null,
+      "process_names": [
+        "mlx_lm.server"
+      ],
+      "extra_body": {},
+      "_poznamka": "VYPNUTE: mlx_lm nie je nainstalovane (pip install mlx-lm). MLX pouziva ine 4-bit vahy ako GGUF -> uviest ako limitaciu."
+    }
+  ]
+}

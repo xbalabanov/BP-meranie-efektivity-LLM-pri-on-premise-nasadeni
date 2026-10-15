@@ -1,0 +1,392 @@
+0.01.247.034 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.01.249.388 W srv  llama_server: -----------------
+0.01.249.391 W srv  llama_server: CORS is set to allow all origins ('*') and no API key is set
+0.01.249.391 W srv  llama_server: this can be a security risk (cross-origin attacks)
+0.01.249.395 W srv  llama_server: more info: https://github.com/ggml-org/llama.cpp/pull/25655
+0.01.249.395 W srv  llama_server: -----------------
+0.01.251.940 I srv    load_model: loading model 'unsloth/gemma-4-E4B-it-GGUF:Q4_K_M'
+0.01.997.951 W load: control-looking token:     50 '<|tool_response>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.02.000.002 W load: control-looking token:    212 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.02.002.480 W load: control-looking token:      1 '<eos>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.02.004.692 W load: special_eog_ids contains '<|tool_response>', removing '</s>' token from EOG list
+0.09.756.111 I cmn          init: llama threadpool init, n_threads = 4
+0.13.871.257 W init_audio: audio input is in experimental stage and may have reduced quality:
+    https://github.com/ggml-org/llama.cpp/discussions/13759
+0.13.872.404 I srv    load_model: loaded multimodal model, '/Users/maksymbalabanov/.cache/huggingface/hub/models--unsloth--gemma-4-E4B-it-GGUF/snapshots/bfc15c382204943c3a8fff0c750b94ae2364d7a3/mmproj-BF16.gguf'
+0.13.930.526 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 16384, kv_unified = 'true'
+0.13.950.805 I srv  llama_server: model loaded
+0.13.950.812 I srv  llama_server: listening on http://127.0.0.1:8080
+0.13.950.812 W srv  llama_server: NOTICE: server default port will be changed to :9931 in a future release
+0.13.950.812 W srv  llama_server:         ref: https://github.com/ggml-org/llama.cpp/pull/26508
+0.14.247.143 I slot get_availabl: id  3 | task -1 | selected slot by LRU, t_last = -1
+0.14.248.327 I slot launch_slot_: id  3 | task 0 | processing task, is_child = 0
+0.14.498.677 I slot print_timing: id  3 | task 0 | prompt eval time =     183.45 ms /    19 tokens (    9.66 ms per token,   103.57 tokens per second)
+0.14.498.679 I slot print_timing: id  3 | task 0 |        eval time =      66.83 ms /     3 tokens (   33.42 ms per token,    29.92 tokens per second)
+0.14.498.679 I slot print_timing: id  3 | task 0 |       total time =     250.29 ms /    22 tokens
+0.14.498.679 I slot print_timing: id  3 | task 0 |    graphs reused =          2
+0.14.504.469 I slot      release: id  3 | task 0 | stop processing: n_tokens = 21, truncated = 0
+0.14.585.882 I slot get_availabl: id  2 | task -1 | selected slot by LRU, t_last = -1
+0.14.585.900 I slot launch_slot_: id  2 | task 6 | processing task, is_child = 0
+0.18.793.327 I slot print_timing: id  2 | task 6 | n_gen =    106, tg =  34.85 t/s, tg_3s =  35.18 t/s
+0.21.821.870 I slot print_timing: id  2 | task 6 | n_gen =    204, tg =  33.60 t/s, tg_3s =  32.36 t/s
+0.22.982.181 I slot print_timing: id  2 | task 6 | prompt eval time =    1193.95 ms /   995 tokens (    1.20 ms per token,   833.37 tokens per second)
+0.22.982.184 I slot print_timing: id  2 | task 6 |        eval time =    7201.95 ms /   244 tokens (   29.64 ms per token,    33.74 tokens per second)
+0.22.982.184 I slot print_timing: id  2 | task 6 |       total time =    8395.90 ms /  1239 tokens
+0.22.982.184 I slot print_timing: id  2 | task 6 |    graphs reused =        243
+0.23.040.942 I slot      release: id  2 | task 6 | stop processing: n_tokens = 1238, truncated = 0
+0.23.188.082 I slot get_availabl: id  2 | task -1 | selected slot by LCP similarity, f_sim_best = 1.000 (> 0.100 thold), f_keep = 0.804
+0.23.188.107 I slot launch_slot_: id  2 | task 254 | processing task, is_child = 0
+0.23.188.145 W slot   operator(): id  2 | task 254 | need to evaluate at least 1 token for each active slot (n_past = 995, task.n_tokens() = 995)
+0.23.188.146 W slot   operator(): id  2 | task 254 | n_past was set to 994
+0.26.255.000 I slot print_timing: id  2 | task 254 | n_gen =    102, tg =  33.39 t/s, tg_3s =  33.72 t/s
+0.29.260.168 I slot print_timing: id  2 | task 254 | n_gen =    205, tg =  33.83 t/s, tg_3s =  34.27 t/s
+0.30.378.780 I slot print_timing: id  2 | task 254 | prompt eval time =      41.65 ms /     1 tokens (   41.65 ms per token,    24.01 tokens per second)
+0.30.378.782 I slot print_timing: id  2 | task 254 |        eval time =    7148.99 ms /   244 tokens (   29.42 ms per token,    33.99 tokens per second)
+0.30.378.782 I slot print_timing: id  2 | task 254 |       total time =    7190.63 ms /   245 tokens
+0.30.378.782 I slot print_timing: id  2 | task 254 |    graphs reused =        485
+0.30.378.912 I slot      release: id  2 | task 254 | stop processing: n_tokens = 1238, truncated = 0
+0.30.391.202 I slot get_availabl: id  1 | task -1 | selected slot by LRU, t_last = -1
+0.30.391.588 I slot launch_slot_: id  1 | task 499 | processing task, is_child = 0
+0.34.423.064 I slot print_timing: id  1 | task 499 | n_gen =    108, tg =  35.44 t/s, tg_3s =  35.77 t/s
+0.37.434.818 I slot print_timing: id  1 | task 499 | n_gen =    215, tg =  35.48 t/s, tg_3s =  35.53 t/s
+0.39.078.810 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.493 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.530 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.531 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.532 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.532 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.532 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.533 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.533 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.533 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.533 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.533 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.627 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.627 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.843 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.844 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.844 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.845 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.848 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.848 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.848 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.850 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.850 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.851 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.851 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.851 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.851 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.851 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.852 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.852 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.852 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.852 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.853 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.853 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.853 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.853 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.853 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.079.853 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.079.854 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.079.854 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.079.854 E process_ubatch: failed to compute graph, compute status: -1
+0.39.079.855 W decode: removing memory module entries for seq_id = 1, pos = [1124, +inf)
+0.39.079.867 E llama_decode: failed to decode, ret = -3
+0.39.079.881 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.079.882 E srv    send_error: task id = 499, error: Compute error.
+0.39.079.883 I slot      release: id  1 | task 499 | stop processing: n_tokens = 1125, truncated = 0
+0.39.079.893 W srv          stop: cancel task, id_task = 499
+0.39.080.348 E srv  update_slots: decode() failed: Compute error.
+0.39.088.548 I slot get_availabl: id  0 | task -1 | selected slot by LRU, t_last = -1
+0.39.088.578 I slot launch_slot_: id  0 | task 779 | processing task, is_child = 0
+0.39.091.096 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.104 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.104 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.105 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.232 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.233 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.234 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.234 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.276 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.277 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.277 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.278 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.279 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.279 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.279 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.279 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.281 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.281 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.282 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.282 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.282 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.283 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.284 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.091.285 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.091.285 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.091.287 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.091.287 E process_ubatch: failed to compute graph, compute status: -1
+0.39.091.288 W decode: removing memory module entries for seq_id = 0, pos = [0, +inf)
+0.39.091.307 E llama_decode: failed to decode, ret = -3
+0.39.091.318 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.091.318 E srv    send_error: task id = 779, error: Compute error.
+0.39.091.320 I slot      release: id  0 | task 779 | stop processing: n_tokens = 66, truncated = 0
+0.39.091.331 W srv          stop: cancel task, id_task = 779
+0.39.091.366 E srv  update_slots: decode() failed: Compute error.
+0.39.096.159 I slot get_availabl: id  3 | task -1 | selected slot by LRU, t_last = 845669683491
+0.39.096.192 I slot launch_slot_: id  3 | task 782 | processing task, is_child = 0
+0.39.096.674 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.678 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.678 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.679 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.749 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.750 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.750 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.750 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.769 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.769 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.770 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.770 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.770 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.770 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.770 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.770 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.771 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.771 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.772 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.772 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.773 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.773 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.773 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.096.773 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.096.774 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.096.774 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.096.774 E process_ubatch: failed to compute graph, compute status: -1
+0.39.096.775 W decode: removing memory module entries for seq_id = 3, pos = [0, +inf)
+0.39.096.790 E llama_decode: failed to decode, ret = -3
+0.39.096.796 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.096.796 E srv    send_error: task id = 782, error: Compute error.
+0.39.096.798 I slot      release: id  3 | task 782 | stop processing: n_tokens = 66, truncated = 0
+0.39.096.800 W srv          stop: cancel task, id_task = 782
+0.39.096.828 E srv  update_slots: decode() failed: Compute error.
+0.39.098.882 I slot get_availabl: id  2 | task -1 | selected slot by LRU, t_last = 845685557933
+0.39.098.896 I slot launch_slot_: id  2 | task 785 | processing task, is_child = 0
+0.39.099.349 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.351 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.352 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.352 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.427 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.428 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.428 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.429 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.449 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.450 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.451 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.451 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.452 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.452 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.452 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.452 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.453 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.453 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.453 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.453 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.454 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.454 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.455 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.099.455 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.099.457 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.099.458 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.099.458 E process_ubatch: failed to compute graph, compute status: -1
+0.39.099.458 W decode: removing memory module entries for seq_id = 2, pos = [0, +inf)
+0.39.099.472 E llama_decode: failed to decode, ret = -3
+0.39.099.478 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.099.478 E srv    send_error: task id = 785, error: Compute error.
+0.39.099.480 I slot      release: id  2 | task 785 | stop processing: n_tokens = 66, truncated = 0
+0.39.099.481 W srv          stop: cancel task, id_task = 785
+0.39.099.503 E srv  update_slots: decode() failed: Compute error.
+0.39.102.883 I slot get_availabl: id  1 | task -1 | selected slot by LRU, t_last = 845694258904
+0.39.102.900 I slot launch_slot_: id  1 | task 788 | processing task, is_child = 0
+0.39.103.356 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.358 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.359 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.359 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.452 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.453 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.454 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.454 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.481 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.482 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.483 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.483 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.483 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.483 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.484 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.484 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.486 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.486 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.487 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.487 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.488 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.488 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.489 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.103.489 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.103.489 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.103.489 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.103.490 E process_ubatch: failed to compute graph, compute status: -1
+0.39.103.490 W decode: removing memory module entries for seq_id = 1, pos = [0, +inf)
+0.39.103.504 E llama_decode: failed to decode, ret = -3
+0.39.103.521 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.103.521 E srv    send_error: task id = 788, error: Compute error.
+0.39.103.522 I slot      release: id  1 | task 788 | stop processing: n_tokens = 66, truncated = 0
+0.39.103.539 W srv          stop: cancel task, id_task = 788
+0.39.103.554 E srv  update_slots: decode() failed: Compute error.
+0.39.106.491 I slot get_availabl: id  0 | task -1 | selected slot by LRU, t_last = 845694270341
+0.39.106.511 I slot launch_slot_: id  0 | task 791 | processing task, is_child = 0
+0.39.106.991 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.106.994 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.106.995 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.106.995 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.092 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.093 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.093 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.093 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.120 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.120 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.120 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.121 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.122 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.122 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.122 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.122 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.127 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.127 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.128 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.128 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.128 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.129 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.129 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.107.129 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.107.130 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.107.130 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.107.130 E process_ubatch: failed to compute graph, compute status: -1
+0.39.107.131 W decode: removing memory module entries for seq_id = 0, pos = [0, +inf)
+0.39.107.144 E llama_decode: failed to decode, ret = -3
+0.39.107.158 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.107.159 E srv    send_error: task id = 791, error: Compute error.
+0.39.107.165 I slot      release: id  0 | task 791 | stop processing: n_tokens = 66, truncated = 0
+0.39.107.171 W srv          stop: cancel task, id_task = 791
+0.39.107.221 E srv  update_slots: decode() failed: Compute error.
+0.39.111.397 I slot get_availabl: id  3 | task -1 | selected slot by LRU, t_last = 845694275819
+0.39.111.413 I slot launch_slot_: id  3 | task 794 | processing task, is_child = 0
+0.39.111.922 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.111.928 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.111.928 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.111.928 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.017 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.018 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.018 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.019 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.042 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.043 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.044 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.044 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.046 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.046 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.047 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.047 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.048 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.048 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.048 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.049 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.049 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.049 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.050 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.112.050 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.112.050 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.112.051 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.112.051 E process_ubatch: failed to compute graph, compute status: -1
+0.39.112.052 W decode: removing memory module entries for seq_id = 3, pos = [0, +inf)
+0.39.112.067 E llama_decode: failed to decode, ret = -3
+0.39.112.081 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.112.081 E srv    send_error: task id = 794, error: Compute error.
+0.39.112.083 I slot      release: id  3 | task 794 | stop processing: n_tokens = 66, truncated = 0
+0.39.112.095 W srv          stop: cancel task, id_task = 794
+0.39.112.116 E srv  update_slots: decode() failed: Compute error.
+0.39.115.041 I slot get_availabl: id  2 | task -1 | selected slot by LRU, t_last = 845694278501
+0.39.115.055 I slot launch_slot_: id  2 | task 797 | processing task, is_child = 0
+0.39.115.530 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.532 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.532 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.533 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.600 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.601 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.602 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.602 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.643 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.645 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.646 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.647 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.647 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.647 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.648 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.648 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.650 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.650 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.650 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.650 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.650 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.651 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.651 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.115.651 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.115.654 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.115.654 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.115.654 E process_ubatch: failed to compute graph, compute status: -1
+0.39.115.655 W decode: removing memory module entries for seq_id = 2, pos = [0, +inf)
+0.39.115.670 E llama_decode: failed to decode, ret = -3
+0.39.115.684 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.115.684 E srv    send_error: task id = 797, error: Compute error.
+0.39.115.686 I slot      release: id  2 | task 797 | stop processing: n_tokens = 66, truncated = 0
+0.39.115.697 W srv          stop: cancel task, id_task = 797
+0.39.115.715 E srv  update_slots: decode() failed: Compute error.
+0.39.130.209 I slot get_availabl: id  1 | task -1 | selected slot by LRU, t_last = 845694282543
+0.39.130.230 I slot launch_slot_: id  1 | task 800 | processing task, is_child = 0
+0.39.131.015 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.023 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.024 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.025 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.107 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.108 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.108 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.108 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.140 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.141 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.141 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.142 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.142 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.142 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.143 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.143 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.146 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.146 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.147 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.147 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.147 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.148 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.149 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.131.149 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.131.150 E ggml_metal_graph_compute: backend is in error state from a previous command buffer failure - recreate the backend to recover
+0.39.131.151 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+0.39.131.152 E process_ubatch: failed to compute graph, compute status: -1
+0.39.131.154 W decode: removing memory module entries for seq_id = 1, pos = [0, +inf)
+0.39.131.184 E llama_decode: failed to decode, ret = -3
+0.39.131.196 E srv        decode: Compute error. off = 0, n_batch = 2048, ret = -3
+0.39.131.197 E srv    send_error: task id = 800, error: Compute error.
+0.39.131.200 I slot      release: id  1 | task 800 | stop processing: n_tokens = 66, truncated = 0
+0.39.131.206 W srv          stop: cancel task, id_task = 800
+0.39.131.250 E srv  update_slots: decode() failed: Compute error.
+0.39.632.342 I srv    operator(): operator(): cleaning up before exit...
+0.39.633.707 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.633.717 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
+0.39.633.818 E ggml_metal_synchronize: error: command buffer 0 failed with status 5
+0.39.633.822 E error: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
