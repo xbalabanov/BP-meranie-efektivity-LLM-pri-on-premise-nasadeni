@@ -7,11 +7,11 @@ nezmestilo do pamäte a merania by sa navzájom ovplyvňovali. Skript každý se
 (ak má zadaný start_cmd) sám spustí, počká, kým odpovedá, zmeria ho a vypne.
 
 Použitie:
-    python3 compare_frameworks.py --init              # vytvorí frameworks.json na úpravu
-    python3 compare_frameworks.py --n 10              # otestuje všetky zapnuté frameworky
-    python3 compare_frameworks.py --n 10 --only llama.cpp,ollama
-    python3 compare_frameworks.py --n 10 --reps 3     # 3 opakovania kvôli časom
-    sudo python3 compare_frameworks.py --n 10 --power # aj spotreba energie (Mac)
+    python3 skripty/compare_frameworks.py --init      # vytvorí config/frameworks.json na úpravu
+    python3 skripty/compare_frameworks.py --n 10      # otestuje všetky zapnuté frameworky
+    python3 skripty/compare_frameworks.py --n 10 --only llama.cpp,ollama
+    python3 skripty/compare_frameworks.py --n 10 --reps 3     # 3 opakovania kvôli časom
+    sudo python3 skripty/compare_frameworks.py --n 10 --power # aj spotreba energie (Mac)
 
 Čas do prvého tokenu (TTFT) sa meria na strane klienta cez streaming – rovnako
 pre všetky frameworky. Iba štandardná knižnica; voliteľne psutil (pamäť),
@@ -19,6 +19,9 @@ pynvml (NVIDIA) a matplotlib (graf).
 """
 import argparse, csv, json, os, re, shlex, signal, statistics, subprocess, sys, threading, time
 import urllib.request, urllib.error
+
+# Koreň repozitára – cesty fungujú bez ohľadu na to, odkiaľ sa skript spustí.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ======================================================================
 # Predvolená konfigurácia (pomocou --init sa zapíše do frameworks.json)
@@ -542,8 +545,8 @@ def plot(summaries, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--init", action="store_true", help="vytvoriť frameworks.json a skončiť")
-    ap.add_argument("--config", default="frameworks.json")
-    ap.add_argument("--data", default="FinQA/dataset/test.json")
+    ap.add_argument("--config", default=os.path.join(ROOT, "config", "frameworks.json"))
+    ap.add_argument("--data", default=os.path.join(ROOT, "data", "finqa", "test.json"))
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--reps", type=int, default=1, help="opakovania celej sady (kvôli časom)")
     ap.add_argument("--warmup", type=int, default=1, help="zahrievacie otázky (nezapočítavajú sa)")
@@ -574,7 +577,7 @@ def main():
     _full = json.load(open(args.data))
     data = _full[: args.n]
     warm_item = _full[args.n] if len(_full) > args.n else None   # mimo meranej vzorky
-    outdir = args.outdir or time.strftime("porovnanie_%Y%m%d_%H%M")
+    outdir = args.outdir or os.path.join(ROOT, "stare_vysledky", time.strftime("porovnanie_%Y%m%d_%H%M"))
     os.makedirs(outdir, exist_ok=True)
     print(f"Frameworky: {', '.join(f['name'] for f in fws)} | otázok: {len(data)} | "
           f"opakovaní: {args.reps} | prompt: {args.prompt} | výstup: {outdir}/")

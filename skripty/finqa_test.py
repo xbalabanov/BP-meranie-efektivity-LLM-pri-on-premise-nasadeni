@@ -4,17 +4,20 @@ Test: model v Ollame odpovedá na otázky z FinQA.
 Meria čas a tokeny (z odpovede Ollamy) a porovnáva odpoveď so správnou.
 
 Použitie:
-    python3 finqa_test.py --model gemma4:e4b --n 10
-    python3 finqa_test.py --model gemma4:e4b --n 10 --prompt cot
-    python3 finqa_test.py --model gemma4:e4b --n 10 --think on
-    python3 finqa_test.py --model gemma4:e4b --n 10 --shots 3            # few-shot
-    python3 finqa_test.py --model gemma4:e4b --n 10 --shots 3 --prompt cot
+    python3 skripty/finqa_test.py --model gemma4:e4b --n 10
+    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --prompt cot
+    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --think on
+    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --shots 3            # few-shot
+    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --shots 3 --prompt cot
 
-Few-shot príklady sa vyberajú z TRÉNINGOVEJ sady (FinQA/dataset/train.json),
+Few-shot príklady sa vyberajú z TRÉNINGOVEJ sady (data/finqa/train.json),
 nikdy z testovacej. Výber je deterministický, takže každý beh má rovnaké príklady.
 Iba štandardná knižnica Pythonu, nič netreba inštalovať.
 """
-import argparse, csv, json, re, time, urllib.request, urllib.error
+import argparse, csv, json, os, re, time, urllib.request, urllib.error
+
+# Koreň repozitára – cesty fungujú bez ohľadu na to, odkiaľ sa skript spustí.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
 
@@ -237,8 +240,8 @@ def is_correct(pred, gold):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="gemma4:e4b")
-    ap.add_argument("--data", default="FinQA/dataset/test.json")
-    ap.add_argument("--train", default="FinQA/dataset/train.json",
+    ap.add_argument("--data", default=os.path.join(ROOT, "data", "finqa", "test.json"))
+    ap.add_argument("--train", default=os.path.join(ROOT, "data", "finqa", "train.json"),
                     help="odtiaľto sa berú few-shot príklady")
     ap.add_argument("--n", type=int, default=10, help="počet otázok")
     ap.add_argument("--shots", type=int, default=0, help="počet few-shot príkladov (0 = zero-shot)")
@@ -271,7 +274,7 @@ def main():
 
     tag = (f"{args.model.replace(':', '_').replace('/', '_')}_{args.prompt}"
            f"_think-{args.think}_shots-{args.shots}")
-    out = args.out or f"vysledky_{tag}.csv"
+    out = args.out or os.path.join(ROOT, "stare_vysledky", f"vysledky_{tag}.csv")
 
     print(f"Model: {args.model} | otázok: {len(data)} | num_ctx: {args.num_ctx} | "
           f"prompt: {args.prompt} | think: {args.think} | shots: {args.shots} | "
