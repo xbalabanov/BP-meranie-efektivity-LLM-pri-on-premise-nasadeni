@@ -211,7 +211,18 @@ def question_category(item):
 def _post_stream(url, payload, timeout):
     req = urllib.request.Request(url, data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"})
-    return urllib.request.urlopen(req, timeout=timeout)
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        # Text od servera (napr. "model '…' not found") patrí do chyby, nie len "Not Found".
+        try:
+            body = e.read().decode("utf-8", "ignore").strip()
+            body = (json.loads(body).get("error") if body.startswith("{") else body) or body
+        except Exception:
+            body = ""
+        if body:
+            e.msg = f"{e.msg} – {str(body)[:300]}"
+        raise
 
 
 def run_openai(fw, messages, max_tokens, context, timeout=900):
@@ -705,6 +716,16 @@ def server_details(fw):
     return d
 
 
+def model_already_loaded(fw):
+    """Ollama beží ako služba stále – rozhoduje, či je model v /api/ps.
+    Ostatné servery držia model, kým bežia – rozhoduje, či server už odpovedá."""
+    if fw["api"] == "ollama":
+        ps = http_json(fw["base_url"].rstrip("/") + "/api/ps") or {}
+        return any(m.get("name") == fw["model"] or m.get("model") == fw["model"]
+                   for m in ps.get("models", []))
+    return is_up(fw)
+
+
 def dataset_info(path, data, warm_item):
     return {"name": "finqa", "split": os.path.splitext(os.path.basename(path))[0],
             "file": os.path.relpath(os.path.abspath(path), ROOT), "sha256": file_sha256(path),
@@ -785,9 +806,9 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
     st = meta["status"]
     correct = []
     try:
-        # Bežiaci server (napr. po tvrdo ukončenom behu) = model už je v pamäti,
-        # load_time takého behu nie je cold start.
-        meta["cold_start"]["server_already_running"] = is_up(fw)
+        # Model už v pamäti (server po tvrdo ukončenom behu, Ollama s nevyloženým
+        # modelom) -> load_time takého behu nie je cold start.
+        meta["cold_start"]["model_already_loaded"] = model_already_loaded(fw)
         t0 = time.perf_counter()
         proc = start_server(fw, run_dir, args.startup_timeout)
         client(fw, [{"role": "user", "content": "Say OK."}], 8, context)   # = načítanie modelu
