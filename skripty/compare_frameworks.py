@@ -15,7 +15,7 @@ Ukladajú sa len primárne dáta – tok/s, energiu a presnosť počíta až ana
 Zapisuje sa priebežne, takže aj prerušený beh nechá platné dáta (stav v run.json).
 
 Použitie:
-    python3 skripty/compare_frameworks.py --init      # vytvorí config/frameworks.json na úpravu
+    python3 skripty/compare_frameworks.py --init      # vytvorí config (Mac: frameworks_mac.json) na úpravu
     python3 skripty/compare_frameworks.py --n 10      # všetky zapnuté frameworky, 3 opakovania
     python3 skripty/compare_frameworks.py --n 10 --only ollama --reps 1
     python3 skripty/compare_frameworks.py --n 10 --power      # Mac: raz sa spýta heslo pre powermetrics
@@ -32,7 +32,7 @@ import urllib.request, urllib.error
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ======================================================================
-# Predvolená konfigurácia (pomocou --init sa zapíše do frameworks.json)
+# Predvolená konfigurácia (pomocou --init sa zapíše do --config)
 # ======================================================================
 GGUF = "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M"   # OVERIŤ názov na huggingface.co
 DEFAULT_CONFIG = {
@@ -96,14 +96,14 @@ DEFAULT_CONFIG = {
             "api": "openai",
             "backend": "MLX",
             "base_url": "http://localhost:8081/v1",
-            "model": "mlx-community/gemma-4-E4B-it-4bit",
+            "model": "mlx-community/gemma-4-e4b-it-4bit",
             "model_slug": "gemma4-e4b",
             "quant": "mlx-4bit",
-            "start_cmd": "mlx_lm.server --model mlx-community/gemma-4-E4B-it-4bit --port 8081",
+            "start_cmd": ".venv/bin/mlx_lm.server --model mlx-community/gemma-4-e4b-it-4bit --port 8081",
             "stop_cmd": None,
-            "version_cmd": "python3 -c \"import mlx_lm; print(mlx_lm.__version__)\"",
+            "version_cmd": ".venv/bin/python -c \"import mlx_lm; print(mlx_lm.__version__)\"",
             "process_names": ["mlx_lm.server"],
-            "extra_body": {}
+            "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}
         }
     ]
 }
@@ -357,7 +357,7 @@ def start_server(fw, run_dir, timeout_s):
         else:
             log = open(log_path, "w")
             print(f"  spúšťam: {fw['start_cmd']}")
-            proc = subprocess.Popen(fw["start_cmd"], shell=True, stdout=log,
+            proc = subprocess.Popen(fw["start_cmd"], shell=True, stdout=log, cwd=ROOT,
                                     stderr=subprocess.STDOUT, start_new_session=True)
     else:
         with open(log_path, "w") as log:
@@ -383,7 +383,7 @@ def stop_server(fw, proc):
             except Exception:
                 pass
     if fw.get("stop_cmd"):
-        subprocess.run(fw["stop_cmd"], shell=True, stdout=subprocess.DEVNULL,
+        subprocess.run(fw["stop_cmd"], shell=True, stdout=subprocess.DEVNULL, cwd=ROOT,
                        stderr=subprocess.DEVNULL)
     time.sleep(3)   # nechať systém uvoľniť pamäť
 
@@ -550,7 +550,8 @@ def sh(cmd, timeout=15):
     if not cmd:
         return None
     try:
-        r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True,
+                           timeout=timeout, cwd=ROOT)   # cesty v configu sú relatívne ku koreňu
     except Exception:
         return None
     out = (r.stdout + r.stderr).strip()
@@ -697,7 +698,8 @@ def ollama_model_blob(name):
 def server_details(fw):
     """Čo o sebe a modeli povie bežiaci server: verzia, súbor modelu, obsadená pamäť."""
     base = fw["base_url"].rstrip("/")
-    d = {"version": None, "file": None, "sha256": None, "details": None, "memory": None}
+    d = {"version": None, "file": None, "sha256": None, "details": None, "memory": None,
+         "revision": None, "size": None}
     if fw["api"] == "ollama":
         d["version"] = (http_json(base + "/api/version") or {}).get("version")
         show = http_json(base + "/api/show", {"model": fw["model"]}) or {}
@@ -713,7 +715,35 @@ def server_details(fw):
         d["file"] = props.get("model_path")
         if props.get("build_info"):
             d["version"] = props["build_info"]
+        if not d["file"]:
+            snap = hf_snapshot(fw["model"])                             # mlx-lm a pod.
+            if snap:
+                d["file"], d["revision"], d["size"] = snap["path"], snap["revision"], snap["size"]
     return d
+
+
+def hf_snapshot(repo_id):
+    """Model stiahnutý z Hugging Face (napr. mlx-lm): priečinok v HF cache, commit
+    repozitára (= presná verzia váh) a veľkosť všetkých súborov. Inak None."""
+    if repo_id.count("/") != 1 or os.path.exists(repo_id):
+        return None
+    home = os.path.expanduser(f"~{os.environ['SUDO_USER']}" if os.environ.get("SUDO_USER") else "~")
+    hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
+        os.environ.get("HF_HOME") or os.path.join(home, ".cache", "huggingface"), "hub")
+    repo_dir = os.path.join(hub, "models--" + repo_id.replace("/", "--"))
+    try:
+        revision = open(os.path.join(repo_dir, "refs", "main")).read().strip()
+    except OSError:
+        return None
+    path = os.path.join(repo_dir, "snapshots", revision)
+    size = 0
+    for dp, _, fs in os.walk(path):
+        for f in fs:
+            try:
+                size += os.path.getsize(os.path.join(dp, f))   # symlinky do blobs/
+            except OSError:
+                pass
+    return {"path": path, "revision": revision, "size": size} if os.path.isdir(path) else None
 
 
 def model_already_loaded(fw):
@@ -783,7 +813,7 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
                       "process_names": fw.get("process_names"), "extra_body": fw.get("extra_body") or {}},
         "model": {"id": fw["model"], "slug": model_slug, "quant": fw.get("quant"),
                   "file": fw.get("model_file"), "size_on_disk_bytes": None, "sha256": None,
-                  "details": None},
+                  "hf_revision": None, "details": None},
         "settings": {"context": context, "temperature": 0, "max_tokens": max_tokens,
                      "thinking": False, "prompt_variant": args.prompt, "system_prompt": system,
                      "fewshot_k": 0, "concurrency": 1, "rep": rep, "reps": args.reps,
@@ -821,6 +851,9 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
         meta["framework"]["version"] = srv["version"] or (version_raw.splitlines()[0] if version_raw else None)
         meta["model"]["file"] = meta["model"]["file"] or srv["file"]
         meta["model"]["sha256"], meta["model"]["details"] = srv["sha256"], srv["details"]
+        meta["model"]["hf_revision"] = srv["revision"]
+        if srv["size"]:
+            meta["model"]["size_on_disk_bytes"] = srv["size"]
         write_json_atomic(run_json, meta)
         print(f"  pripravené za {cs['load_time_s']} s (štart + načítanie modelu)")
 
@@ -914,11 +947,17 @@ def keep_sudo_alive(stop):
         subprocess.run(["sudo", "-n", "-v"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def default_config_path():
+    name = "frameworks_mac.json" if sys.platform == "darwin" else "frameworks_pc.json"
+    return os.path.join(ROOT, "config", name)
+
+
 # ======================================================================
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--init", action="store_true", help="vytvoriť frameworks.json a skončiť")
-    ap.add_argument("--config", default=os.path.join(ROOT, "config", "frameworks.json"))
+    ap.add_argument("--init", action="store_true", help="vytvoriť konfiguráciu (--config) a skončiť")
+    ap.add_argument("--config", default=default_config_path(),
+                    help="predvolene config/frameworks_mac.json na Macu, inak frameworks_pc.json")
     ap.add_argument("--data", default=os.path.join(ROOT, "data", "finqa", "test.json"))
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--reps", type=int, default=3, help="opakovania; každé so samostatným štartom servera")

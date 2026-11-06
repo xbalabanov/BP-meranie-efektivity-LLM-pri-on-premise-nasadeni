@@ -1,13 +1,13 @@
 {
-  "_poznamka": "Pre férové porovnanie použi vo všetkých GGUF frameworkoch ten istý súbor. enabled=false framework preskočí. Ak start_cmd chýba, skript počká, kým server spustíš ručne. extra_body sa pridá do každej požiadavky. platform = názov stroja v názve behu (m5 / rtx5080). model_file = voliteľná cesta ku GGUF.",
-  "platform": "m5",
+  "_poznamka": "Pre férové porovnanie použi vo všetkých GGUF frameworkoch ten istý súbor. enabled=false framework preskočí. Ak start_cmd chýba, skript počká, kým server spustíš ručne. extra_body sa pridá do každej požiadavky. platform = názov stroja v názve behu (m5 / rtx5080). model_file = voliteľná cesta ku GGUF. Konfigurácia pre školský PC (RTX 5080): platform=null -> zistí sa z nvidia-smi.",
+  "platform": null,
   "context": 16384,
   "frameworks": [
     {
       "name": "llama.cpp",
       "enabled": true,
       "api": "openai",
-      "backend": "Metal",
+      "backend": "CUDA",
       "base_url": "http://localhost:8080/v1",
       "model": "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
       "model_slug": "gemma4-e4b",
@@ -24,7 +24,7 @@
       "name": "ollama",
       "enabled": true,
       "api": "ollama",
-      "backend": "Metal",
+      "backend": "CUDA",
       "base_url": "http://localhost:11434",
       "model": "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
       "model_slug": "gemma4-e4b",
@@ -41,7 +41,7 @@
       "name": "lmstudio",
       "enabled": false,
       "api": "openai",
-      "backend": "Metal",
+      "backend": "CUDA",
       "base_url": "http://localhost:1234/v1",
       "model": "gemma-4-e4b-it",
       "model_slug": "gemma4-e4b",
@@ -55,24 +55,6 @@
       ],
       "extra_body": {},
       "_poznamka": "VYPNUTE: model nie je stiahnuty v LM Studio (lms ls). Najprv: lms get unsloth/gemma-4-E4B-it-GGUF, potom zapni."
-    },
-    {
-      "name": "mlx-lm",
-      "enabled": false,
-      "api": "openai",
-      "backend": "MLX",
-      "base_url": "http://localhost:8081/v1",
-      "model": "mlx-community/gemma-4-e4b-it-4bit",
-      "model_slug": "gemma4-e4b",
-      "quant": "mlx-4bit",
-      "start_cmd": "mlx_lm.server --model mlx-community/gemma-4-e4b-it-4bit --port 8081",
-      "stop_cmd": null,
-      "version_cmd": "python3 -c \"import mlx_lm; print(mlx_lm.__version__)\"",
-      "process_names": [
-        "mlx_lm.server"
-      ],
-      "extra_body": {},
-      "_poznamka": "VYPNUTE: mlx_lm nie je nainstalovane (pip install mlx-lm). MLX pouziva ine 4-bit vahy ako GGUF -> uviest ako limitaciu."
     }
   ]
 }

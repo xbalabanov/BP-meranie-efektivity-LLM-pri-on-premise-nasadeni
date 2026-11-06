@@ -5,7 +5,7 @@ Repozitár synchronizuje testy medzi MacBookom (M5) a školským PC (RTX 5080).
 
 ```
 skripty/        compare_frameworks.py (porovnanie frameworkov), finqa_test.py (Ollama, zero/few-shot)
-config/         frameworks.json – príkazy a modely pre jednotlivé frameworky
+config/         frameworks_mac.json (Mac) a frameworks_pc.json (RTX 5080) – vyberie sa automaticky
 data/finqa/     FinQA dataset (MIT, github.com/czyssrs/FinQA) – netreba nič sťahovať
 docs/           zadanie ďalšej úlohy (nový formát výsledkov)
 vysledky/       behy: run.json, requests.jsonl, monitor.csv, server.log (jeden priečinok = jeden beh)
