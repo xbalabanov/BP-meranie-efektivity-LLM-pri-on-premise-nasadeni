@@ -1,0 +1,132 @@
+{
+  "schema_version": 2,
+  "run_id": "2026-11-10_000204_m5_ollama_gemma4-e4b_Q4_K_M_cot_r1",
+  "started_at": "2026-11-10T00:02:04+01:00",
+  "finished_at": "2026-11-10T00:02:35+01:00",
+  "script_version": {
+    "sha256": "b26307336b5ef92c86421289f0e746ebf6e6c07d3dff64375f0d71a492037cc0",
+    "git_commit": "5abef1a6abf24364f2520a9ae8dfa1ebffdb04dd",
+    "git_dirty": true,
+    "scoring_sha256": "a835c6afaeab2791f513addd06707e6ab73eb3180dc24fd754f443d74e9339bb"
+  },
+  "note": "rychla kontrola",
+  "platform": {
+    "hostname": "Mac.home",
+    "os": "macOS 27.2 (arm64)",
+    "python": "3.14.7",
+    "chip": "Apple M5",
+    "gpu": "Apple M5",
+    "vram_gb": null,
+    "ram_gb": 16.0,
+    "driver": null,
+    "cuda": null,
+    "power_source": "AC",
+    "battery_pct": 19,
+    "slug": "m5"
+  },
+  "framework": {
+    "name": "ollama",
+    "version": "0.40.4",
+    "version_raw": "ollama version is 0.40.4\nWarning: client version is 0.34.2",
+    "backend": "Metal",
+    "api": "ollama",
+    "base_url": "http://localhost:11434",
+    "start_cmd": null,
+    "stop_cmd": "ollama stop hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+    "start_mode": "persistent",
+    "process_names": [
+      "ollama"
+    ],
+    "extra_body": {}
+  },
+  "model": {
+    "id": "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+    "slug": "gemma4-e4b",
+    "quant": "Q4_K_M",
+    "file": "/Users/maksymbalabanov/.ollama/models/blobs/sha256-85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
+    "size_on_disk_bytes": 4977171584,
+    "sha256": "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
+    "hf_revision": null,
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "gemma4",
+      "families": [
+        "gemma4"
+      ],
+      "parameter_size": "7.52B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "settings": {
+    "context": 16384,
+    "temperature": 0,
+    "max_tokens": 2048,
+    "thinking": false,
+    "prompt_variant": "cot",
+    "system_prompt": "You are a financial analyst. Answer the question using the report excerpt and the table. Briefly show the calculation step by step. On the last line write exactly 'Final answer: X' where X is a single number (no units, no % sign) or 'yes'/'no'. Express percentages and percentage-point differences as decimal ratios (for example, 14.46% as 0.1446).",
+    "fewshot_k": 0,
+    "concurrency": 1,
+    "rep": 1,
+    "reps": 1,
+    "monitor_interval_s": 0.2,
+    "power": "powermetrics (CPU+GPU+ANE)",
+    "monitor_enabled": true,
+    "sensor_interval_s": 1.0,
+    "quiet": false,
+    "framework_order": "rotate",
+    "scoring_version": "2.0",
+    "primary_scoring": "strict",
+    "cost_scope": "requests_only"
+  },
+  "phases": {
+    "load_start": 1794265324.7174451,
+    "load_end": 1794265328.7428591,
+    "warmup_start": 1794265328.751949,
+    "warmup_end": 1794265340.962419
+  },
+  "dataset": {
+    "name": "finqa",
+    "split": "test",
+    "file": "data/finqa/test.json",
+    "sha256": "831dbfb2e785dbc227f895ce3f24046433467aec67b09db2bd6ac7692a8a30dc",
+    "n": 2,
+    "question_ids": [
+      "ETR/2016/page_23.pdf-2",
+      "INTC/2015/page_41.pdf-4"
+    ],
+    "warmup_question_id": "ADI/2011/page_61.pdf-2"
+  },
+  "cold_start": {
+    "load_time_s": 4.025,
+    "mem_after_load": {
+      "proc_rss_mb": 5246.7,
+      "sys_mem_mb": 10627.5,
+      "gpu_mem_mb": 6858.9,
+      "gpu_alloc_mb": 8160.8
+    },
+    "warmup_requests": 1,
+    "server_memory": [
+      {
+        "name": "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+        "size": 5273666190,
+        "size_vram": 5273666190,
+        "context_length": 16384
+      }
+    ],
+    "model_already_loaded": false
+  },
+  "status": {
+    "state": "completed",
+    "requests_done": 2,
+    "error_count": 0,
+    "error": null
+  },
+  "monitor_diagnostics": {
+    "samples": 155,
+    "collector_wall_s": 1.201023,
+    "max_sample_wall_s": 0.055349,
+    "sensor_errors": {},
+    "note": "Čas zberu vrátane čakania na OS; nie je to CPU čas ani odhad spomalenia modelu."
+  }
+}

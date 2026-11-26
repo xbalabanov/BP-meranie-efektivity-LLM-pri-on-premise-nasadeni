@@ -1,0 +1,54 @@
+{
+  "series_id": "seria_2026-11-10_004838_8d0309",
+  "started_at": "2026-11-10T00:48:38+01:00",
+  "status": "interrupted",
+  "mode": "benchmark",
+  "sample_seed": 42,
+  "steps": [
+    {
+      "name": "benchmark",
+      "block": "pilot",
+      "variant": null,
+      "command": [
+        "/opt/homebrew/opt/python@3.14/bin/python3.14",
+        "/Users/maksymbalabanov/Desktop/School/BP/skripty/compare_frameworks.py",
+        "--config",
+        "/Users/maksymbalabanov/Desktop/School/BP/vysledky/seria_2026-11-10_004838_8d0309/config.json",
+        "--data",
+        "/Users/maksymbalabanov/Desktop/School/BP/data/finqa/test.json",
+        "--n",
+        "100",
+        "--outdir",
+        "/Users/maksymbalabanov/Desktop/School/BP/vysledky/seria_2026-11-10_004838_8d0309/behy",
+        "--quiet",
+        "--max_tokens",
+        "2048",
+        "--sample",
+        "/Users/maksymbalabanov/Desktop/School/BP/vysledky/seria_2026-11-10_004838_8d0309/sample.json",
+        "--only",
+        "llama.cpp,ollama,lmstudio,mlx-lm",
+        "--reps",
+        "3",
+        "--note",
+        "standardny benchmark",
+        "--power"
+      ],
+      "expected_runs": 12,
+      "status": "interrupted",
+      "runs": [
+        "2026-11-10_004840_m5_llama.cpp_gemma4-e4b_Q4_K_M_cot_r1"
+      ],
+      "started_at": "2026-11-10T00:48:40+01:00",
+      "returncode": 130,
+      "finished_at": "2026-11-10T00:52:30+01:00",
+      "problems": [
+        "Očakávaných behov 12, uložených 1",
+        "2026-11-10_004840_m5_llama.cpp_gemma4-e4b_Q4_K_M_cot_r1: {'state': 'aborted', 'requests_done': 22, 'error_count': 0, 'error': 'prerušené používateľom (Ctrl+C)'}",
+        "2026-11-10_004840_m5_llama.cpp_gemma4-e4b_Q4_K_M_cot_r1: neúplný počet uložených požiadaviek (22)"
+      ]
+    }
+  ],
+  "analysis_dir": "/Users/maksymbalabanov/Desktop/School/BP/analyza_out/seria_2026-11-10_004838_8d0309",
+  "analysis_status": "completed",
+  "finished_at": "2026-11-10T00:52:30+01:00"
+}

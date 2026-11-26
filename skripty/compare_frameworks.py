@@ -25,8 +25,9 @@ Každé opakovanie server znovu spustí (vlastný cold start). Čas do prvého t
 Iba štandardná knižnica; voliteľne psutil (pamäť, CPU) a pynvml (NVIDIA).
 """
 import argparse, csv, datetime, hashlib, json, os, platform, re, shlex, signal, socket
-import subprocess, sys, threading, time
-import urllib.request, urllib.error
+import math, subprocess, sys, threading, time
+import urllib.request, urllib.error, urllib.parse
+from finqa_scoring import evaluate, SCORING_VERSION
 
 # Koreň repozitára – cesty fungujú bez ohľadu na to, odkiaľ sa skript spustí.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -81,14 +82,15 @@ DEFAULT_CONFIG = {
             "api": "openai",
             "backend": "Metal",
             "base_url": "http://localhost:1234/v1",
-            "model": "gemma-4-e4b-it",
+            "model": "bp-gemma4-e4b",
             "model_slug": "gemma4-e4b",
             "quant": "Q4_K_M",
-            "start_cmd": "lms server start && lms load gemma-4-e4b-it --context-length 16384 -y",
-            "stop_cmd": "lms unload --all; lms server stop",
+            "start_mode": "oneshot",
+            "start_cmd": "lms load gemma-4-e4b-it --identifier bp-gemma4-e4b --context-length 16384 --gpu max --parallel 1 -y && lms server start --port 1234",
+            "stop_cmd": "lms server stop",
             "version_cmd": "lms version",
             "process_names": ["LM Studio", "lms"],
-            "extra_body": {}
+            "extra_body": {"reasoning_effort": "none"}
         },
         {
             "name": "mlx-lm",
@@ -112,13 +114,16 @@ PROMPTS = {
     "answer": (
         "You are a financial analyst. Answer the question using the report excerpt "
         "and the table. Reply with ONLY the final answer: a single number "
-        "(no units, no % sign, no explanation), or 'yes'/'no' if asked."
+        "(no units, no % sign, no explanation), or 'yes'/'no' if asked. "
+        "Express percentages and percentage-point differences as decimal ratios "
+        "(for example, 14.46% as 0.1446)."
     ),
     "cot": (
         "You are a financial analyst. Answer the question using the report excerpt "
         "and the table. Briefly show the calculation step by step. On the last line "
         "write exactly 'Final answer: X' where X is a single number (no units, "
-        "no % sign) or 'yes'/'no'."
+        "no % sign) or 'yes'/'no'. Express percentages and percentage-point "
+        "differences as decimal ratios (for example, 14.46% as 0.1446)."
     ),
 }
 
@@ -137,50 +142,6 @@ def build_prompt(item):
             f"Table:\n{format_table(item.get('table', []))}\n\n"
             f"Report text (after table):\n{post}\n\n"
             f"Question: {item['qa']['question']}\nAnswer:")
-
-
-def parse_number(text):
-    t = text.strip().lower()
-    idx = t.rfind("final answer")
-    if idx != -1:
-        t = t[idx + len("final answer"):].lstrip(" :*")
-    t = t.replace("$", "").replace("*", "").strip()
-    if re.match(r"yes\b", t):
-        return "yes"
-    if re.match(r"no\b", t):
-        return "no"
-    nums = re.findall(r"-?\d[\d,]*\.?\d*|-?\.\d+", t)
-    if not nums:
-        return None
-    try:
-        return float(nums[0].replace(",", ""))
-    except ValueError:
-        return None
-
-
-def is_correct(pred, gold):
-    if pred is None:
-        return False
-    if isinstance(gold, str) or isinstance(pred, str):
-        return str(pred) == str(gold).strip().lower()
-    for cand in (gold, gold * 100, gold / 100):
-        tol = 0.01 * abs(cand) if cand != 0 else 1e-6
-        if abs(pred - cand) <= tol:
-            return True
-    return False
-
-
-_BARE_ANSWER = re.compile(r"^\$?\s*-?(\d[\d,]*\.?\d*|\.\d+)\s*%?\.?$|^(yes|no)\.?$")
-
-
-def format_ok(text, prompt_variant):
-    """Odpovedal model v požadovanom tvare? cot: riadok 'Final answer: X';
-    answer: iba číslo alebo yes/no. Nezávisí od správnosti."""
-    t = text.strip().lower().replace("*", "")
-    if prompt_variant == "cot":
-        idx = t.rfind("final answer")
-        return idx != -1 and parse_number(t[idx:]) is not None
-    return bool(_BARE_ANSWER.match(t))
 
 
 OP_CATEGORY = {"divide": "ratio", "subtract": "difference", "add": "sum",
@@ -232,7 +193,7 @@ def run_openai(fw, messages, max_tokens, context, timeout=900):
                "stream_options": {"include_usage": True}}
     payload.update(fw.get("extra_body") or {})
     t0 = time.perf_counter()
-    ttft, content, reasoning, chunks = None, [], [], 0
+    ttft, content, reasoning = None, [], []
     usage, timings, finish = None, None, None
     with _post_stream(fw["base_url"].rstrip("/") + "/chat/completions", payload, timeout) as r:
         for raw in r:
@@ -256,20 +217,26 @@ def run_openai(fw, messages, max_tokens, context, timeout=900):
                 txt = d.get("content") or ""
                 rs = d.get("reasoning_content") or d.get("reasoning") or ""
                 if txt or rs:
-                    chunks += 1
                     if ttft is None:
                         ttft = time.perf_counter() - t0
                 content.append(txt)
                 reasoning.append(rs)
     total = time.perf_counter() - t0
-    out_tok = (usage or {}).get("completion_tokens") or (timings or {}).get("predicted_n") or chunks
+    if finish is None:
+        raise RuntimeError("stream skončil bez finish_reason")
+    out_tok = (usage or {}).get("completion_tokens")
+    token_source = "usage"
+    if out_tok is None:
+        out_tok, token_source = (timings or {}).get("predicted_n"), "timings"
+    if out_tok is None:
+        token_source = "unavailable"  # jedna správa môže obsahovať viac tokenov
     in_tok = (usage or {}).get("prompt_tokens") or (timings or {}).get("prompt_n")
     details = (usage or {}).get("completion_tokens_details") or {}
     return {"ttft": ttft, "total": total, "content": "".join(content),
             "reasoning": "".join(reasoning), "out_tokens": out_tok, "in_tokens": in_tok,
             "reasoning_tokens": details.get("reasoning_tokens"), "finish_reason": finish,
             "server_timings": timings,
-            "token_source": "usage" if usage else ("timings" if timings else "chunks")}
+            "token_source": token_source}
 
 
 def run_ollama(fw, messages, max_tokens, context, timeout=900):
@@ -293,6 +260,8 @@ def run_ollama(fw, messages, max_tokens, context, timeout=900):
             if not line:
                 continue
             ch = json.loads(line)
+            if ch.get("error"):
+                raise RuntimeError(str(ch["error"]))
             msg = ch.get("message") or {}
             txt, rs = msg.get("content") or "", msg.get("thinking") or ""
             if (txt or rs) and ttft is None:
@@ -302,6 +271,8 @@ def run_ollama(fw, messages, max_tokens, context, timeout=900):
             if ch.get("done"):
                 final = ch
                 break
+    if not final:
+        raise RuntimeError("Ollama stream skončil bez done=true")
     total = time.perf_counter() - t0
     return {"ttft": ttft, "total": total, "content": "".join(content),
             "reasoning": "".join(reasoning), "out_tokens": final.get("eval_count"),
@@ -346,16 +317,153 @@ def wait_until_up(fw, timeout_s, proc=None):
     return False
 
 
+class CleanupError(RuntimeError):
+    """Ďalší model sa nesmie načítať, kým nie je potvrdené uvoľnenie predošlého."""
+
+
+def port_in_use(fw):
+    url = urllib.parse.urlparse(fw["base_url"])
+    try:
+        with socket.create_connection((url.hostname, url.port or (443 if url.scheme == "https" else 80)),
+                                      timeout=2):
+            return True
+    except ConnectionRefusedError:
+        return False
+    except OSError as error:
+        raise CleanupError(f"Nedá sa overiť port {fw['base_url']}: {error}") from error
+
+
+def wait_for_release(check, label, timeout_s=30):
+    deadline = time.monotonic() + timeout_s
+    while not check():
+        if time.monotonic() >= deadline:
+            raise CleanupError(f"{label}: uvoľnenie nebolo potvrdené do {timeout_s} s")
+        time.sleep(.25)
+
+
+def stop_process_group(proc, timeout_s=20):
+    """Reapnúť shell nestačí: počkať na celú vlastnú skupinu vrátane modelového procesu."""
+    if proc is None:
+        return
+
+    def alive():
+        running = proc.poll() is None  # zároveň reapne ukončený priamy proces
+        if os.name != "posix":
+            return running
+        try:
+            os.killpg(proc.pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            # macOS môže počas zániku osirelých potomkov krátko vrátiť EPERM.
+            # Neznámy stav nie je potvrdenie ukončenia; počkať na ESRCH.
+            return True
+
+    for sig, timeout in ((signal.SIGTERM, timeout_s), (signal.SIGKILL, 5)):
+        if not alive():
+            return
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, sig)
+            elif sig == signal.SIGTERM:
+                proc.terminate()
+            else:
+                proc.kill()
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            wait_for_release(lambda: not alive(), f"procesová skupina {proc.pid}", timeout)
+            return
+        except CleanupError:
+            if sig == signal.SIGKILL:
+                raise
+
+
+def control_command(cmd, timeout_s=60):
+    """Riadiace príkazy majú limit; zlyhanie sa nesmie potichu ignorovať."""
+    proc = subprocess.Popen(cmd, shell=isinstance(cmd, str), cwd=ROOT, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        out, err = proc.communicate(timeout=timeout_s)
+    except BaseException:
+        stop_process_group(proc)
+        raise
+    if proc.returncode:
+        raise CleanupError(f"Príkaz {cmd!r} zlyhal ({proc.returncode}): {(err or out).strip()}")
+    return out
+
+
+def loaded_models(fw):
+    if fw["api"] == "ollama":
+        if not port_in_use(fw):
+            return []
+        payload = http_json(fw["base_url"].rstrip("/") + "/api/ps")
+        models = payload.get("models") if isinstance(payload, dict) else None
+    elif fw["name"] == "lmstudio":
+        try:
+            models = json.loads(control_command(["lms", "ps", "--json"]))
+        except ValueError as error:
+            raise CleanupError("lms ps nevrátil platný JSON; pamäť nie je overená") from error
+    else:
+        raise CleanupError(f"Nie je známa kontrola načítaných modelov pre {fw['name']}")
+    if not isinstance(models, list):
+        raise CleanupError(f"{fw['name']}: chýba zoznam načítaných modelov")
+    return models
+
+
+def unload_service_models(fw):
+    """Ollama/LM Studio môžu držať váhy aj bez aktívnej požiadavky alebo HTTP servera."""
+    models = loaded_models(fw)
+    if models:
+        print(f"  uvoľňujem {fw['name']}: {len(models)} model(y) z pamäte")
+        if fw["api"] == "ollama":
+            for model in models:
+                name = model.get("name") or model.get("model")
+                if not name:
+                    raise CleanupError("Ollama vrátila načítaný model bez názvu")
+                response = http_json(fw["base_url"].rstrip("/") + "/api/generate",
+                                     {"model": name, "keep_alive": 0, "stream": False}, timeout=60)
+                if not isinstance(response, dict) or response.get("done") is not True:
+                    raise CleanupError(f"Ollama nepotvrdila uvoľnenie modelu {name}")
+        else:
+            control_command(["lms", "unload", "--all"])
+        wait_for_release(lambda: not loaded_models(fw), fw["name"])
+
+
+def prepare_frameworks(fws):
+    """Pred prvým behom vyprázdniť vybrané služby; cudzí pretrvávajúci server neprevziať."""
+    print("Kontrola pamäte pred sériou: najprv uvoľním modely vo vybraných službách.")
+    for fw in fws:
+        if fw.get("start_cmd") and fw.get("start_mode") != "oneshot" and port_in_use(fw):
+            raise CleanupError(f"Na {fw['base_url']} už beží server {fw['name']}. "
+                               "Ukonči ho pred testom; skript preberá iba svoje procesy.")
+    for fw in fws:
+        if fw["api"] == "ollama" or fw["name"] == "lmstudio":
+            unload_service_models(fw)
+
+
 def start_server(fw, run_dir, timeout_s):
     proc = None
     log_path = os.path.join(run_dir, "server.log")
-    if fw.get("start_cmd"):
-        if is_up(fw):
-            print(f"  ⚠ na {fw['base_url']} už niečo beží – použijem to (skontroluj, či je to správny server)")
-            with open(log_path, "w") as log:
-                log.write("# server už bežal pred štartom behu – výstup nie je k dispozícii\n")
-        else:
-            log = open(log_path, "w")
+    if fw.get("start_cmd") and fw.get("start_mode") == "oneshot":
+        # lms load/server start riadia samostatnú službu a po úspechu skončia.
+        # Vždy počkať na dokončenie načítania, aj keď HTTP server už odpovedá.
+        print(f"  pripravujem službu: {fw['start_cmd']}")
+        with open(log_path, "w") as log:
+            setup = subprocess.Popen(fw["start_cmd"], shell=True, stdout=log, cwd=ROOT,
+                                     stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = setup.wait(timeout=timeout_s)
+            if code:
+                raise RuntimeError(f"príprava {fw['name']} skončila s kódom {code} – pozri server.log")
+        except BaseException:
+            stop_server(fw, setup)
+            raise
+    elif fw.get("start_cmd"):
+        if port_in_use(fw):
+            raise CleanupError(f"Port {fw['base_url']} je obsadený; cudzí server nepreberám")
+        with open(log_path, "w") as log:
             print(f"  spúšťam: {fw['start_cmd']}")
             proc = subprocess.Popen(fw["start_cmd"], shell=True, stdout=log, cwd=ROOT,
                                     stderr=subprocess.STDOUT, start_new_session=True)
@@ -365,27 +473,30 @@ def start_server(fw, run_dir, timeout_s):
                       "(Ollama: ~/.ollama/logs/server.log)\n")
         if not is_up(fw):
             input(f"  Spusti server pre {fw['name']} ({fw['base_url']}) a stlač Enter...")
-    if not wait_until_up(fw, timeout_s, proc):
-        if proc is not None and proc.poll() is not None:
-            raise RuntimeError(f"server {fw['name']} skončil s kódom {proc.returncode} (pozri server.log)")
-        raise RuntimeError(f"server {fw['name']} neodpovedá na {health_url(fw)} (pozri server.log)")
+    try:
+        if not wait_until_up(fw, timeout_s, proc):
+            if proc is not None and proc.poll() is not None:
+                raise RuntimeError(f"server {fw['name']} skončil s kódom {proc.returncode} (pozri server.log)")
+            raise RuntimeError(f"server {fw['name']} neodpovedá na {health_url(fw)} (pozri server.log)")
+    except BaseException:
+        # Pri chybe sa proc nevráti volajúcemu; nesmie tu zostať načítavať váhy na pozadí.
+        stop_server(fw, proc)
+        raise
     return proc
 
 
 def stop_server(fw, proc):
-    if proc is not None and proc.poll() is None:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=20)
-        except Exception:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except Exception:
-                pass
-    if fw.get("stop_cmd"):
-        subprocess.run(fw["stop_cmd"], shell=True, stdout=subprocess.DEVNULL, cwd=ROOT,
-                       stderr=subprocess.DEVNULL)
+    stop_process_group(proc)
+    if fw["api"] == "ollama" or fw["name"] == "lmstudio":
+        unload_service_models(fw)
+    # Ollama sa vyloží cez API správneho base_url; CLI by mohlo riadiť iný daemon.
+    if fw.get("stop_cmd") and fw["api"] != "ollama":
+        if fw["name"] != "lmstudio" or port_in_use(fw):
+            control_command(fw["stop_cmd"])
+    if fw.get("start_cmd") and (fw.get("start_mode") != "oneshot" or fw["name"] == "lmstudio"):
+        wait_for_release(lambda: not port_in_use(fw), f"port {fw['base_url']}")
     time.sleep(3)   # nechať systém uvoľniť pamäť
+    print(f"  {fw['name']}: ukončenie a uvoľnenie modelu overené")
 
 
 # ======================================================================
@@ -395,13 +506,15 @@ def stop_server(fw, proc):
 # Pamäť v MiB. Mac: power_w = CPU+GPU+ANE z powermetrics (nie celý systém),
 # gpu_* z ioreg (AGXAccelerator), teplota v °C nie je dostupná -> thermal_pressure.
 MONITOR_COLS = ["t", "power_w", "gpu_mem_mb", "gpu_alloc_mb", "gpu_util", "proc_rss_mb",
-                "sys_mem_mb", "cpu_util", "temp_c", "thermal_pressure"]
+                "sys_mem_mb", "cpu_util", "temp_c", "thermal_pressure", "power_t",
+                "gpu_sample_t", "sample_duration_s"]
 MIB = 2 ** 20
 
 
 class Monitor:
-    def __init__(self, path, process_names, power, interval=0.2):
+    def __init__(self, path, process_names, power, interval=0.2, sensor_interval=1.0, enabled=True):
         self.path, self.interval = path, interval
+        self.sensor_interval, self.enabled = sensor_interval, enabled
         self.names = [n.lower() for n in process_names or []]
         self.latest = {}
         self.power_source = None
@@ -410,6 +523,15 @@ class Monitor:
         self._pm, self._pm_vals = None, {}
         self._nvml = None
         self._procs, self._procs_t = [], 0.0
+        self._gpu_t = 0.0
+        self.samples = 0
+        self.sample_seconds = 0.0
+        self.max_sample_seconds = 0.0
+        self.sensor_errors = {}
+        self.psutil = None
+        self._ioreg = False
+        if not enabled:
+            return
         try:
             import psutil
             self.psutil = psutil
@@ -425,13 +547,16 @@ class Monitor:
             pass
         self._ioreg = sys.platform == "darwin" and self._nvml is None
         if power and sys.platform == "darwin":
-            self._start_powermetrics()
+            try:
+                self._start_powermetrics()
+            except OSError as error:
+                self.sensor_errors["powermetrics"] = str(error)
         elif power and self._nvml is None:
             print("  ⚠ --power: na tejto platforme nie je zdroj merania výkonu")
 
     def _start_powermetrics(self):
         cmd = ["powermetrics", "--samplers", "cpu_power,gpu_power,thermal",
-               "-i", str(int(self.interval * 1000))]
+               "-i", str(int(self.interval * 1000)), "--buffer-size", "1"]
         if os.geteuid() != 0:
             cmd = ["sudo", "-n"] + cmd         # heslo sa zadalo raz na začiatku (sudo -v)
         self._pm = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -442,19 +567,25 @@ class Monitor:
         for line in self._pm.stdout:
             m = re.search(r"Combined Power.*?:\s*([\d.]+)\s*mW", line)
             if m:
-                self._pm_vals["power_w"] = round(float(m.group(1)) / 1000.0, 3)
+                self._pm_vals = {**self._pm_vals,
+                                 "power_w": round(float(m.group(1)) / 1000.0, 3),
+                                 "power_t": time.time()}
             m = re.search(r"pressure level:\s*(\w+)", line, re.I)
             if m:
                 self._pm_vals["thermal_pressure"] = m.group(1).lower()
 
     def _proc_rss_mb(self):
-        # Zoznam procesov sa obnovuje každé 2 s (prehľadanie všetkých trvá ~20 ms),
-        # kým sa server neobjaví, tak pri každej vzorke – inak by chýbal štart.
-        now = time.time()
-        if not self._procs or now - self._procs_t > 2:
+        # Aj prázdny zoznam kešovať: chýbajúci proces nesmie vyvolať sken 5×/s.
+        now = time.monotonic()
+        if now - self._procs_t >= 2:
             self._procs_t, self._procs = now, []
             me = os.getpid()
-            for p in self.psutil.process_iter(["name", "cmdline"]):
+            try:
+                processes = list(self.psutil.process_iter(["name", "cmdline"]))
+            except Exception as error:
+                self.sensor_errors["processes"] = str(error)
+                return None
+            for p in processes:
                 try:
                     name = (p.info["name"] or "").lower()
                     cmd = " ".join(p.info["cmdline"] or []).lower()
@@ -464,19 +595,24 @@ class Monitor:
                         self._procs.append(p)
                 except Exception:
                     continue
-        total = 0
+        total, observed = 0, False
         for p in self._procs:
             try:
                 total += p.memory_info().rss
+                observed = True
             except Exception:
                 pass
-        return total / MIB
+        return total / MIB if observed else None
 
     def _ioreg_stats(self):
         try:
-            out = subprocess.run(["ioreg", "-r", "-d", "1", "-w", "0", "-c", "AGXAccelerator"],
-                                 capture_output=True, text=True, timeout=2).stdout
-        except Exception:
+            result = subprocess.run(["ioreg", "-r", "-d", "1", "-w", "0", "-c", "AGXAccelerator"],
+                                    capture_output=True, text=True, timeout=2)
+            if result.returncode:
+                raise RuntimeError(result.stderr.strip() or f"ioreg exit {result.returncode}")
+            out = result.stdout
+        except Exception as error:
+            self.sensor_errors["ioreg"] = str(error)
             return {}
 
         def val(key):
@@ -491,9 +627,13 @@ class Monitor:
         row = dict.fromkeys(MONITOR_COLS)      # None -> prázdna bunka
         row["t"] = round(time.time(), 3)
         if self.psutil:
-            row["proc_rss_mb"] = round(self._proc_rss_mb(), 1)
-            row["sys_mem_mb"] = round(self.psutil.virtual_memory().used / MIB, 1)
-            row["cpu_util"] = self.psutil.cpu_percent(None)
+            try:
+                rss = self._proc_rss_mb()
+                row["proc_rss_mb"] = round(rss, 1) if rss is not None else None
+                row["sys_mem_mb"] = round(self.psutil.virtual_memory().used / MIB, 1)
+                row["cpu_util"] = self.psutil.cpu_percent(None)
+            except Exception as error:
+                self.sensor_errors["psutil"] = str(error)
         if self._nvml:
             pynvml, h = self._nvml
             for key, fn in (("power_w", lambda: pynvml.nvmlDeviceGetPowerUsage(h) / 1000.0),
@@ -504,20 +644,38 @@ class Monitor:
                     row[key] = round(fn(), 3)
                 except Exception:
                     pass
-        elif self._ioreg:
+            row["power_t"] = time.time() if row["power_w"] is not None else None
+            row["gpu_sample_t"] = time.time()
+        elif self._ioreg and time.monotonic() - self._gpu_t >= self.sensor_interval:
+            self._gpu_t = time.monotonic()
             row.update(self._ioreg_stats())
-        row.update(self._pm_vals)
+            row["gpu_sample_t"] = time.time()
+        pm = self._pm_vals
+        if time.time() - pm.get("power_t", 0) <= max(1.0, 3 * self.interval):
+            row.update(pm)
         return row
 
     def _loop(self, f):
         w = csv.DictWriter(f, fieldnames=MONITOR_COLS)
         next_t = time.perf_counter()
         while not self._stop.is_set():
-            row = self._sample()
-            self.latest = row
+            t0 = time.perf_counter()
+            try:
+                row = self._sample()
+            except Exception as error:
+                self.sensor_errors["collector"] = str(error)
+                row = {"t": time.time()}
+            row["sample_duration_s"] = round(time.perf_counter() - t0, 6)
+            self.latest = {**self.latest, **{k: v for k, v in row.items() if v is not None}}
             w.writerow(row)
             f.flush()                          # pád behu neprepíše už zapísané riadky
+            elapsed = time.perf_counter() - t0
+            self.samples += 1
+            self.sample_seconds += elapsed
+            self.max_sample_seconds = max(self.max_sample_seconds, elapsed)
             next_t += self.interval
+            if next_t <= time.perf_counter():
+                next_t = time.perf_counter() + self.interval  # žiadne dobiehanie vzoriek v slučke
             self._stop.wait(max(0.0, next_t - time.perf_counter()))
 
     def start(self):
@@ -525,6 +683,8 @@ class Monitor:
         csv.writer(f).writerow(MONITOR_COLS)
         f.flush()
         self._file = f
+        if not self.enabled:
+            return
         self._thread = threading.Thread(target=self._loop, args=(f,), daemon=True)
         self._thread.start()
 
@@ -534,12 +694,25 @@ class Monitor:
             self._thread.join(timeout=5)
         self._file.close()
         if self._pm:
+            if self._pm.poll() is not None:
+                self.sensor_errors["powermetrics"] = f"proces skončil pred koncom merania: {self._pm.returncode}"
             self._pm.terminate()
+            try:
+                self._pm.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self._pm.kill()
+                self._pm.wait()
         if self._nvml:
             try:
                 self._nvml[0].nvmlShutdown()
             except Exception:
                 pass
+
+    def diagnostics(self):
+        return {"samples": self.samples, "collector_wall_s": round(self.sample_seconds, 6),
+                "max_sample_wall_s": round(self.max_sample_seconds, 6),
+                "sensor_errors": self.sensor_errors,
+                "note": "Čas zberu vrátane čakania na OS; nie je to CPU čas ani odhad spomalenia modelu."}
 
 
 # ======================================================================
@@ -665,6 +838,7 @@ def platform_slug(info):
 
 def script_version():
     v = {"sha256": file_sha256(os.path.abspath(__file__)), "git_commit": None, "git_dirty": None}
+    v["scoring_sha256"] = file_sha256(os.path.join(ROOT, "skripty", "finqa_scoring.py"))
     q = shlex.quote(ROOT)
     commit = sh(f"git -C {q} rev-parse HEAD")
     if commit:
@@ -753,6 +927,8 @@ def model_already_loaded(fw):
         ps = http_json(fw["base_url"].rstrip("/") + "/api/ps") or {}
         return any(m.get("name") == fw["model"] or m.get("model") == fw["model"]
                    for m in ps.get("models", []))
+    if fw.get("start_mode") == "oneshot":
+        return None  # HTTP služba môže bežať bez načítaného modelu (LM Studio).
     return is_up(fw)
 
 
@@ -793,6 +969,10 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
     system = PROMPTS[args.prompt]
     max_tokens = args.max_tokens or (1024 if args.prompt == "cot" else 64)
     context = cfg.get("context", 16384)
+    # Príprava promptov a kategórií pred spustením monitoringu/modelu.
+    prepared = [(item, [{"role": "system", "content": system},
+                        {"role": "user", "content": build_prompt(item)}], question_category(item))
+                for item in data]
 
     started = time.time()
     model_slug = fw.get("model_slug") or fw["model"].split("/")[-1]
@@ -804,12 +984,13 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
 
     version_raw = sh(fw.get("version_cmd"))
     meta = {
-        "run_id": run_id, "started_at": iso(started), "finished_at": None,
+        "schema_version": 2, "run_id": run_id, "started_at": iso(started), "finished_at": None,
         "script_version": script_ver, "note": args.note,
         "platform": plat,
         "framework": {"name": fw["name"], "version": None, "version_raw": version_raw,
                       "backend": fw.get("backend"), "api": fw["api"], "base_url": fw["base_url"],
                       "start_cmd": fw.get("start_cmd"), "stop_cmd": fw.get("stop_cmd"),
+                      "start_mode": fw.get("start_mode", "persistent"),
                       "process_names": fw.get("process_names"), "extra_body": fw.get("extra_body") or {}},
         "model": {"id": fw["model"], "slug": model_slug, "quant": fw.get("quant"),
                   "file": fw.get("model_file"), "size_on_disk_bytes": None, "sha256": None,
@@ -817,7 +998,12 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
         "settings": {"context": context, "temperature": 0, "max_tokens": max_tokens,
                      "thinking": False, "prompt_variant": args.prompt, "system_prompt": system,
                      "fewshot_k": 0, "concurrency": 1, "rep": rep, "reps": args.reps,
-                     "monitor_interval_s": args.interval, "power": None},
+                     "monitor_interval_s": args.interval, "power": None,
+                     "monitor_enabled": not args.no_monitor, "sensor_interval_s": args.sensor_interval,
+                     "quiet": args.quiet, "framework_order": args.order,
+                     "scoring_version": SCORING_VERSION, "primary_scoring": "strict",
+                     "cost_scope": "requests_only"},
+        "phases": {},
         "dataset": ds_info,
         "cold_start": {"load_time_s": None, "mem_after_load": None, "warmup_requests": 0,
                        "server_memory": None},
@@ -828,7 +1014,8 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
     print(f"\n=== {fw['name']} r{rep}/{args.reps} ({fw['base_url']}, model {fw['model']}) ===")
     print(f"  priečinok: {show_path(run_dir)}")
 
-    mon = Monitor(os.path.join(run_dir, "monitor.csv"), fw.get("process_names"), args.power, args.interval)
+    mon = Monitor(os.path.join(run_dir, "monitor.csv"), fw.get("process_names"), args.power,
+                  args.interval, args.sensor_interval, enabled=not args.no_monitor)
     meta["settings"]["power"] = mon.power_source
     mon.start()                                # beží už počas štartu servera a načítania modelu
     req_f = open(os.path.join(run_dir, "requests.jsonl"), "w", encoding="utf-8")
@@ -839,11 +1026,13 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
         # Model už v pamäti (server po tvrdo ukončenom behu, Ollama s nevyloženým
         # modelom) -> load_time takého behu nie je cold start.
         meta["cold_start"]["model_already_loaded"] = model_already_loaded(fw)
+        meta["phases"]["load_start"] = time.time()
         t0 = time.perf_counter()
         proc = start_server(fw, run_dir, args.startup_timeout)
         client(fw, [{"role": "user", "content": "Say OK."}], 8, context)   # = načítanie modelu
         cs = meta["cold_start"]
         cs["load_time_s"] = round(time.perf_counter() - t0, 3)
+        meta["phases"]["load_end"] = time.time()
         cs["mem_after_load"] = {k: mon.latest.get(k) for k in
                                 ("proc_rss_mb", "sys_mem_mb", "gpu_mem_mb", "gpu_alloc_mb")}
         srv = server_details(fw)
@@ -862,26 +1051,30 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
         # framework cachuje inak, takže by to skreslilo aj porovnanie medzi nimi.
         if args.warmup and warm_item is None:
             print("  ! dataset nemá položku mimo vzorky – zahrievanie preskočené")
+        meta["phases"]["warmup_start"] = time.time()
         for _ in range(args.warmup if warm_item is not None else 0):
             client(fw, [{"role": "system", "content": system},
                         {"role": "user", "content": build_prompt(warm_item)}], max_tokens, context)
             cs["warmup_requests"] += 1
+        meta["phases"]["warmup_end"] = time.time()
+        write_json_atomic(run_json, meta)
 
-        for i, item in enumerate(data, 1):
+        for i, (item, msgs, category) in enumerate(prepared, 1):
             if proc is not None and proc.poll() is not None:
                 raise RuntimeError(f"server skončil počas behu (kód {proc.returncode}) – pozri server.log")
-            msgs = [{"role": "system", "content": system},
-                    {"role": "user", "content": build_prompt(item)}]
             t_start = time.time()
+            request_clock = time.perf_counter()
             try:
                 r, err = client(fw, msgs, max_tokens, context), None
             except Exception as e:
                 r, err = EMPTY_RESULT, f"{type(e).__name__}: {e}"
+                r = {**r, "total": time.perf_counter() - request_clock}
             t_end = time.time()
             gold = item["qa"].get("exe_ans")
-            pred = parse_number(r["content"]) if not err else None
-            ok = is_correct(pred, gold) if not err else None
-            row = {"run_id": run_id, "idx": i, "question_id": item.get("id"), **question_category(item),
+            scoring = evaluate(r["content"], gold, args.prompt)
+            pred = scoring["parsed_answer"] if not err else None
+            ok = scoring["correct_strict"] if not err else None
+            row = {"run_id": run_id, "idx": i, "question_id": item.get("id"), **category,
                    "t_start": round(t_start, 3), "t_end": round(t_end, 3),
                    "ttft_s": rnd(r["ttft"], 4), "total_s": rnd(r["total"], 4),
                    "in_tokens": r["in_tokens"], "out_tokens": r["out_tokens"],
@@ -890,7 +1083,8 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
                    "server_timings": r["server_timings"],
                    "raw_response": r["content"], "reasoning": r["reasoning"] or None,
                    "parsed_answer": pred, "gold_answer": gold, "correct": ok,
-                   "format_ok": format_ok(r["content"], args.prompt) if not err else None,
+                   **scoring,
+                   "format_ok": scoring["format_ok"] if not err else None,
                    "error": err}
             req_f.write(json.dumps(row, ensure_ascii=False) + "\n")
             req_f.flush()                      # riadok je na disku skôr, než príde ďalšia otázka
@@ -902,8 +1096,9 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
             errors_in_row = errors_in_row + 1 if err else 0
             mark = "!" if err else ("✓" if ok else "✗")
             cut = " ✂ orezané (max_tokens)" if r["finish_reason"] == "length" else ""
-            print(f"  [{i}/{len(data)}] {mark} gold={gold} pred={pred} | TTFT {row['ttft_s']} s | "
-                  f"{row['out_tokens']} tok | {row['total_s']} s{cut}" + (f" | CHYBA: {err}" if err else ""))
+            if not args.quiet:
+                print(f"  [{i}/{len(data)}] {mark} gold={gold} pred={pred} | TTFT {row['ttft_s']} s | "
+                      f"{row['out_tokens']} tok | {row['total_s']} s{cut}" + (f" | CHYBA: {err}" if err else ""))
             if errors_in_row >= MAX_ERRORS_IN_ROW:
                 raise RuntimeError(f"{MAX_ERRORS_IN_ROW} chyby po sebe – beh ukončený (posledná: {err})")
         state = "completed"
@@ -912,9 +1107,17 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
     except Exception as e:
         state, st["error"] = "failed", f"{type(e).__name__}: {e}"
     finally:
+        meta["phases"]["unload_start"] = time.time()
         try:
             stop_server(fw, proc)
+            meta["cleanup"] = {"state": "verified", "error": None}
+        except Exception as error:
+            message = f"Uvoľnenie modelu zlyhalo: {type(error).__name__}: {error}"
+            meta["cleanup"] = {"state": "failed", "error": message}
+            state = "failed"
+            st["error"] = "; ".join(filter(None, [st["error"], message]))
         finally:
+            meta["phases"]["unload_end"] = time.time()
             mon.stop()
             req_f.close()
 
@@ -928,17 +1131,20 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
             except (OSError, KeyboardInterrupt):
                 pass
     st["state"] = state
+    meta["monitor_diagnostics"] = mon.diagnostics()
     meta["finished_at"] = iso(time.time())
     write_json_atomic(run_json, meta)
     chown_to_sudo_user(run_dir)
 
     n_ok = sum(1 for c in correct if c)
-    print(f"  → {state}: {n_ok}/{len(correct)} správne, chýb {st['error_count']}"
+    print(f"  → {state}: {n_ok}/{st['requests_done']} striktne správne, chýb {st['error_count']}"
           + (f" | {st['error']}" if st["error"] else ""))
     if interrupted:
         raise KeyboardInterrupt
     return {"framework": fw["name"], "rep": rep, "state": state, "correct": n_ok,
-            "answered": len(correct), "errors": st["error_count"], "run_id": run_id}
+            "answered": len(correct), "attempted": st['requests_done'],
+            "cleanup_failed": meta["cleanup"]["state"] != "verified",
+            "errors": st["error_count"], "run_id": run_id}
 
 
 def keep_sudo_alive(stop):
@@ -967,11 +1173,24 @@ def main():
     ap.add_argument("--only", default=None, help="napr. llama.cpp,ollama")
     ap.add_argument("--power", action="store_true", help="merať energiu (Mac: powermetrics cez sudo)")
     ap.add_argument("--interval", type=float, default=0.2, help="perióda monitoringu v s")
+    ap.add_argument("--sensor_interval", type=float, default=1.0, help="perióda drahšieho ioreg na Macu v s")
+    ap.add_argument("--no-monitor", action="store_true", help="vypnúť senzory pre kontrolný beh réžie")
+    ap.add_argument("--quiet", action="store_true", help="nevypisovať jednotlivé otázky; JSONL sa stále flushuje")
+    ap.add_argument("--order", choices=["rotate", "fixed"], default="rotate",
+                    help="poradie frameworkov medzi opakovaniami")
+    ap.add_argument("--sample", help="JSON zoznam pevných question_id; n sa potom nepoužije")
     ap.add_argument("--startup_timeout", type=int, default=600, help="s na štart servera (vrátane sťahovania)")
     ap.add_argument("--platform", default=None, help="názov platformy v názve behu (inak z configu / automaticky)")
     ap.add_argument("--note", default=None, help="poznámka k behu (uloží sa do run.json)")
     ap.add_argument("--outdir", default=os.path.join(ROOT, "vysledky"), help="kam ukladať priečinky behov")
     args = ap.parse_args()
+    if (args.n < 1 or args.reps < 1 or args.warmup < 0
+            or not all(math.isfinite(v) and v >= .05 for v in (args.interval, args.sensor_interval))):
+        ap.error("n/reps musia byť kladné, warmup nezáporné a intervaly aspoň 0.05 s")
+    if args.max_tokens is not None and args.max_tokens < 1:
+        ap.error("max_tokens musí byť kladné")
+    if args.no_monitor and args.power:
+        ap.error("--no-monitor a --power sa nedajú kombinovať")
 
     if args.init:
         if os.path.exists(args.config):
@@ -981,7 +1200,10 @@ def main():
             print(f"Vytvorený {args.config} – uprav modely/príkazy a spusti bez --init.")
         return
 
-    cfg = json.load(open(args.config)) if os.path.exists(args.config) else DEFAULT_CONFIG
+    cfg = DEFAULT_CONFIG
+    if os.path.exists(args.config):
+        with open(args.config) as f:
+            cfg = json.load(f)
     fws = [f for f in cfg["frameworks"] if f.get("enabled", True)]
     if args.only:
         wanted = {x.strip() for x in args.only.split(",")}
@@ -989,9 +1211,22 @@ def main():
     if not fws:
         sys.exit("Žiadny framework na test (skontroluj enabled / --only).")
 
-    _full = json.load(open(args.data))
+    with open(args.data) as f:
+        _full = json.load(f)
     data = _full[: args.n]
-    warm_item = _full[args.n] if len(_full) > args.n else None   # mimo meranej vzorky
+    if args.sample:
+        with open(args.sample) as f:
+            ids = json.load(f)
+        index = {item["id"]: item for item in _full}
+        if not isinstance(ids, list) or not ids or any(not isinstance(q, str) for q in ids):
+            ap.error("sample musí byť neprázdny JSON zoznam ID")
+        if len(set(ids)) != len(ids) or any(q not in index for q in ids):
+            ap.error("sample obsahuje duplicitné alebo neznáme ID")
+        data = [index[q] for q in ids]
+    if not data:
+        ap.error("dataset je prázdny")
+    selected = {item["id"] for item in data}
+    warm_item = next((item for item in _full if item["id"] not in selected), None)
     os.makedirs(args.outdir, exist_ok=True)
 
     plat = platform_info()
@@ -1013,27 +1248,44 @@ def main():
           f"opakovaní: {args.reps} | prompt: {args.prompt}")
 
     results = []
+    unavailable = set()
+    interrupted = False
+    lifecycle_failed = False
     try:
-        for fw in fws:
-            for rep in range(1, args.reps + 1):
+        prepare_frameworks(fws)
+        for rep in range(1, args.reps + 1):
+            offset = (rep - 1) % len(fws) if args.order == "rotate" else 0
+            for fw in fws[offset:] + fws[:offset]:
+                if fw["name"] in unavailable:
+                    continue
                 res = run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info)
                 results.append(res)
+                if res["cleanup_failed"]:
+                    raise CleanupError(f"{fw['name']}: model sa nepodarilo preukázateľne uvoľniť; "
+                                       "ďalší framework sa nespustí")
                 if res["state"] == "failed" and res["answered"] == 0:
                     print(f"  ✗ {fw['name']}: ďalšie opakovania preskakujem")
-                    break
+                    unavailable.add(fw["name"])
     except KeyboardInterrupt:
+        interrupted = True
         print("\nPrerušené – rozpracovaný beh je uložený so stavom 'aborted'.")
+    except Exception as error:
+        lifecycle_failed = True
+        print(f"\nMeranie zastavené: {error}")
     finally:
         sudo_stop.set()
 
     if results:
         print("\nBehy (metriky počíta analyza.py):")
         for r in results:
-            acc = f"{r['correct']}/{r['answered']}" if r["answered"] else "–"
+            acc = f"{r['correct']}/{r['attempted']}" if r["attempted"] else "–"
             print(f"  {r['framework']:<10} r{r['rep']}  {r['state']:<9}  správne {acc:<6}  "
                   f"chýb {r['errors']}  {r['run_id']}")
         print(f"\nVýsledky: {show_path(args.outdir)}/")
+    if interrupted:
+        return 130
+    return int(lifecycle_failed or any(r["state"] != "completed" or r["errors"] for r in results))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

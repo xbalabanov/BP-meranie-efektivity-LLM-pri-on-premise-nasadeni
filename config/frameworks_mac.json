@@ -39,22 +39,28 @@
     },
     {
       "name": "lmstudio",
-      "enabled": false,
+      "enabled": true,
       "api": "openai",
       "backend": "Metal",
       "base_url": "http://localhost:1234/v1",
-      "model": "gemma-4-e4b-it",
+      "model": "bp-gemma4-e4b",
       "model_slug": "gemma4-e4b",
       "quant": "Q4_K_M",
-      "start_cmd": "lms server start && lms load gemma-4-e4b-it --context-length 16384 -y",
-      "stop_cmd": "lms unload --all; lms server stop",
+      "start_cmd": "lms load gemma-4-e4b-it --identifier bp-gemma4-e4b --context-length 16384 --gpu max --parallel 1 -y && lms server start --port 1234",
+      "stop_cmd": "lms server stop",
       "version_cmd": "lms version",
       "process_names": [
         "LM Studio",
-        "lms"
+        "Bionic",
+        "llmster",
+        "llama-server"
       ],
-      "extra_body": {},
-      "_poznamka": "VYPNUTE: model nie je stiahnuty v LM Studio (lms ls). Najprv: lms get unsloth/gemma-4-E4B-it-GGUF, potom zapni."
+      "extra_body": {
+        "reasoning_effort": "none"
+      },
+      "_poznamka": "Symbolický odkaz na rovnaký GGUF ako llama.cpp/Ollama. start_mode=oneshot počká na načítanie. OpenAI-compatible API dostáva reasoning_effort=none (mapuje sa na vypnuté thinking); overiť reasoning_chars=0 v novom quick teste.",
+      "start_mode": "oneshot",
+      "model_file": "/Users/maksymbalabanov/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf"
     },
     {
       "name": "mlx-lm",
