@@ -15,7 +15,8 @@ import compare_frameworks as runner
 
 class PlanTests(unittest.TestCase):
     def test_quick_is_two_questions_on_four_frameworks_with_power(self):
-        args = launch.arguments(['--mode', 'quick'])
+        with patch.object(launch.sys, 'platform', 'darwin'):
+            args = launch.arguments(['--mode', 'quick'])
         plan = launch.build_plan(args, Path('/tmp/runs'), args.config, mac=True)
         self.assertEqual(args.n, 2)
         self.assertEqual(args.reps, 1)
@@ -26,7 +27,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(launch.command_value(plan[0]['command'], '--max_tokens'), '2048')
 
     def test_benchmark_has_twelve_runs_and_a_fixed_random_sample(self):
-        args = launch.arguments(['--mode', 'benchmark'])
+        with patch.object(launch.sys, 'platform', 'darwin'):
+            args = launch.arguments(['--mode', 'benchmark'])
         ids = launch.benchmark_sample(args)
         self.assertEqual(len(ids), 100)
         self.assertEqual(len(set(ids)), 100)
@@ -64,7 +66,8 @@ class PlanTests(unittest.TestCase):
                 launch.check_ac_power()
 
     def test_full_mac_plan(self):
-        args = launch.arguments([])
+        with patch.object(launch.sys, 'platform', 'darwin'):
+            args = launch.arguments([])
         plan = launch.build_plan(args, Path('/tmp/runs'), Path('/tmp/config.json'), mac=True)
         self.assertEqual(sum(s['expected_runs'] for s in plan), 20)
         self.assertEqual([s['variant'] for s in plan[:8]], list('ABBAABBA'))
@@ -82,9 +85,12 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(all('--power' not in s['command'] for s in plan))
 
     def test_non_mac_does_not_repeat_nvml_block(self):
-        args = launch.arguments([])
+        with patch.object(launch.sys, 'platform', 'linux'):
+            args = launch.arguments([])
         plan = launch.build_plan(args, Path('/tmp/runs'), args.config, mac=False)
         self.assertEqual(len(plan), 5)
+        self.assertEqual(args.frameworks, ['llama.cpp', 'ollama'])
+        self.assertEqual(sum(s['expected_runs'] for s in plan), 10)
         self.assertTrue(all('--power' not in s['command'] for s in plan))
 
     def test_dry_run_has_no_side_effects(self):
@@ -234,7 +240,8 @@ class ResumeTests(unittest.TestCase):
         series = Path(directory)
         runs = series / 'behy'
         runs.mkdir()
-        args = launch.arguments([])
+        with patch.object(launch.sys, 'platform', 'darwin'):
+            args = launch.arguments([])
         (series / 'config.json').write_text(args.config.read_text())
         steps = launch.build_plan(args, runs, series / 'config.json', mac=True)
         for i, step in enumerate(steps[:5]):
