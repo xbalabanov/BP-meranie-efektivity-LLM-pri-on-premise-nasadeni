@@ -38,7 +38,12 @@ def arguments(argv=None):
     ap.add_argument('--seed', type=int, default=42, help='seed náhodnej vzorky pre benchmark')
     ap.add_argument('--verbose', action='store_true', help='vypísať výsledok každej otázky (quick automaticky)')
     ap.add_argument('--sample', type=Path, help='pevný JSON zoznam ID namiesto prvých n otázok')
-    ap.add_argument('--data', type=Path, default=ROOT / 'data/finqa/test.json')
+    ap.add_argument('--dataset', choices=['finqa', 'booksql'], default='finqa')
+    ap.add_argument('--data', type=Path)
+    ap.add_argument('--database', type=Path, default=ROOT / 'data/booksql/raw/BookSQL/accounting.sqlite')
+    ap.add_argument('--sql-now', help='pevný referenčný dátum YYYY-MM-DD pre BookSQL')
+    ap.add_argument('--sql-timeout', type=float, default=5.0)
+    ap.add_argument('--sql-max-rows', type=int, default=10000)
     ap.add_argument('--frameworks', default=('llama.cpp,ollama,lmstudio,mlx-lm'
                                             if sys.platform == 'darwin' else 'llama.cpp,ollama'),
                     help='frameworky merania; na Macu predvolene všetky štyri')
@@ -48,6 +53,7 @@ def arguments(argv=None):
     ap.add_argument('--outdir', type=Path, default=ROOT / 'vysledky', help='koreň pre samostatný priečinok série')
     ap.add_argument('--resume', type=Path, help='pokračovať od začiatku nedokončeného bloku uloženej série')
     args = ap.parse_args(argv)
+    args.data = args.data or ROOT / ('data/booksql/raw/BookSQL/val.json' if args.dataset == 'booksql' else 'data/finqa/test.json')
     args.n = args.n if args.n is not None else {'full': 10, 'quick': 2, 'benchmark': 100}[args.mode]
     args.reps = args.reps if args.reps is not None else (1 if args.mode == 'quick' else 3)
     if args.max_tokens is None and args.mode != 'full':
@@ -62,7 +68,7 @@ def arguments(argv=None):
             ap.error('--resume preberá pôvodné nastavenia; možno pridať iba --dry-run')
     if args.n < 1 or args.reps < 1:
         ap.error('n a reps musia byť kladné')
-    for name in ('config', 'data', 'outdir', 'sample', 'resume'):
+    for name in ('config', 'data', 'outdir', 'sample', 'resume', 'database'):
         value = getattr(args, name)
         if value is not None:
             setattr(args, name, value.expanduser().resolve())
@@ -78,6 +84,10 @@ def build_plan(args, run_dir, config_path, mac=None):
     base = [sys.executable, str(ROOT / 'skripty/compare_frameworks.py'),
             '--config', str(config_path), '--data', str(args.data), '--n', str(args.n),
             '--outdir', str(run_dir)]
+    if args.dataset == 'booksql':
+        base += ['--dataset', 'booksql', '--database', str(args.database),
+                 '--sql-now', str(args.sql_now), '--sql-timeout', str(args.sql_timeout),
+                 '--sql-max-rows', str(args.sql_max_rows)]
     if not args.verbose and args.mode != 'quick':
         base += ['--quiet']
     if args.max_tokens is not None:
@@ -116,7 +126,7 @@ def check_config(args):
         raise RuntimeError('V konfigurácii chýbajú zapnuté frameworky: ' + ', '.join(sorted(missing)))
     if frameworks['ollama'].get('api') != 'ollama':
         raise RuntimeError('Kontrola réžie potrebuje natívny Ollama klient (api=ollama).')
-    data = json.loads(args.data.read_text())
+    data = runner.load_dataset(args)
     if not data:
         raise RuntimeError('Dataset je prázdny.')
     if args.sample:
@@ -126,6 +136,16 @@ def check_config(args):
         available = {item['id'] for item in data}
         if len(set(ids)) != len(ids) or set(ids) - available:
             raise RuntimeError('Vzorka obsahuje duplicitné alebo neznáme ID.')
+    if args.dataset == 'booksql':
+        if not args.sample and args.n > len(data):
+            raise RuntimeError(f'Dataset má iba {len(data)} otázok, požadovaných {args.n}.')
+        selected = (ids if args.sample else
+                    random.Random(args.seed).sample([r['id'] for r in data], args.n)
+                    if args.mode == 'benchmark' else [r['id'] for r in data[:args.n]])
+        index = {r['id']: r for r in data}
+        task = runner.prepare_booksql(args, [index[q] for q in selected])
+        args.dataset_metadata = {'name': 'booksql', 'sha256': runner.file_sha256(str(args.data)),
+                                 'database': task.metadata}
     return config, frameworks, required
 
 
@@ -147,7 +167,7 @@ def check_dependencies(frameworks, required, power):
 def benchmark_sample(args):
     if args.mode != 'benchmark' or args.sample:
         return None
-    data = json.loads(args.data.read_text())
+    data = runner.load_dataset(args)
     if args.n > len(data):
         raise RuntimeError(f'Dataset má iba {len(data)} otázok, požadovaných {args.n}.')
     return random.Random(args.seed).sample([item['id'] for item in data], args.n)
@@ -261,6 +281,11 @@ def prepare_resume(args):
     pilot = next((s for s in steps if s['block'] == 'pilot'), None)
     args.config = series / 'config.json'
     args.data = Path(command_value(first, '--data'))
+    args.dataset = command_value(first, '--dataset', 'finqa')
+    args.database = Path(command_value(first, '--database', str(args.database)))
+    args.sql_now = command_value(first, '--sql-now')
+    args.sql_timeout = float(command_value(first, '--sql-timeout', '5.0'))
+    args.sql_max_rows = int(command_value(first, '--sql-max-rows', '10000'))
     args.n = int(command_value(first, '--n'))
     sample = command_value(first, '--sample')
     args.sample = Path(sample) if sample else None
@@ -386,8 +411,10 @@ def main(argv=None):
         if args.resume:
             original, manifest = prepare_resume(args)
         config, frameworks, required = check_config(args)
+        if original and original.get('dataset') != getattr(args, 'dataset_metadata', None):
+            raise RuntimeError('Dataset alebo databáza sa od pôvodnej série zmenili; vytvor novú sériu.')
         sample_ids = benchmark_sample(args) if not args.resume else None
-    except (OSError, ValueError, KeyError, TypeError, IndexError, RuntimeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, IndexError, RuntimeError, runner.booksql.sqlite3.Error) as error:
         print(f'Chyba vstupov: {error}', file=sys.stderr)
         return 1
     ident = (manifest['series_id'] if args.resume else
@@ -434,6 +461,8 @@ def main(argv=None):
         manifest = {'series_id': ident, 'started_at': runner.iso(time.time()), 'status': 'preparing',
                     'mode': args.mode, 'sample_seed': args.seed if sample_ids is not None else None,
                     'steps': steps, 'analysis_dir': str(output), 'analysis_status': 'pending'}
+        if args.dataset == 'booksql':
+            manifest['dataset'] = args.dataset_metadata
     manifest_path = series / 'seria.json'
     save_manifest(manifest_path, manifest)
     owned_ollama, awake, code = None, None, 1

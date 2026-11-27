@@ -3,6 +3,10 @@
 Testovacie skripty k bakalárskej práci *Analýza efektivity veľkých jazykových modelov pri on-premise nasadení*.
 Repozitár synchronizuje testy medzi MacBookom (M5) a školským PC (RTX 5080).
 
+BookSQL (text-to-SQL): adaptér, lokálne SQLite execution skóre a spoločný launcher
+sú implementované. [Stiahnutie, validácia a spustenie](docs/BOOKSQL.md).
+Reálne BookSQL dáta a modelové behy zatiaľ neboli overené.
+
 **Stav 10. 11. 2026:** dokončený benchmark 100 otázok × 4 frameworky × 3 opakovania
 za 2 h 57 min, vrátane merania energie. Aktuálne výsledky, obmedzenia a ďalší postup:
 [handoff dokončeného benchmarku](docs/HANDOFF_2026-11-10_benchmark.md).

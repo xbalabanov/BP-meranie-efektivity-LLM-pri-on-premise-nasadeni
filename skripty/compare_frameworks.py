@@ -28,6 +28,7 @@ import argparse, csv, datetime, hashlib, json, os, platform, re, shlex, signal, 
 import math, subprocess, sys, threading, time
 import urllib.request, urllib.error, urllib.parse
 from finqa_scoring import evaluate, SCORING_VERSION
+import booksql
 
 # Koreň repozitára – cesty fungujú bez ohľadu na to, odkiaľ sa skript spustí.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -839,6 +840,7 @@ def platform_slug(info):
 def script_version():
     v = {"sha256": file_sha256(os.path.abspath(__file__)), "git_commit": None, "git_dirty": None}
     v["scoring_sha256"] = file_sha256(os.path.join(ROOT, "skripty", "finqa_scoring.py"))
+    v["booksql_sha256"] = file_sha256(os.path.join(ROOT, "skripty", "booksql.py"))
     q = shlex.quote(ROOT)
     commit = sh(f"git -C {q} rev-parse HEAD")
     if commit:
@@ -939,6 +941,21 @@ def dataset_info(path, data, warm_item):
             "warmup_question_id": warm_item.get("id") if warm_item else None}
 
 
+def load_dataset(args):
+    if getattr(args, 'dataset', 'finqa') == 'booksql':
+        return booksql.load_data(args.data)
+    with open(args.data) as stream:
+        return json.load(stream)
+
+
+def prepare_booksql(args, data):
+    if getattr(args, 'dataset', 'finqa') != 'booksql':
+        return None
+    if not args.sql_now:
+        raise ValueError('BookSQL vyžaduje --sql-now YYYY-MM-DD pre opakovateľné relatívne dátumy.')
+    return booksql.Task(args.database, data, args.sql_now, args.sql_timeout, args.sql_max_rows)
+
+
 def chown_to_sudo_user(path):
     """Pri spustení cez sudo vrátiť súbory používateľovi (inak by patrili rootovi)."""
     uid, gid = os.environ.get("SUDO_UID"), os.environ.get("SUDO_GID")
@@ -966,19 +983,22 @@ MAX_ERRORS_IN_ROW = 3
 
 def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
     client = CLIENTS[fw["api"]]
-    system = PROMPTS[args.prompt]
+    task = getattr(args, 'booksql_task', None)
+    system = booksql.SYSTEM_PROMPT if task else PROMPTS[args.prompt]
+    prompt = task.prompt if task else build_prompt
+    category_for = (lambda item: {'category': 'sql', 'steps': None, 'evidence': 'database'}) if task else question_category
     max_tokens = args.max_tokens or (1024 if args.prompt == "cot" else 64)
     context = cfg.get("context", 16384)
     # Príprava promptov a kategórií pred spustením monitoringu/modelu.
     prepared = [(item, [{"role": "system", "content": system},
-                        {"role": "user", "content": build_prompt(item)}], question_category(item))
+                        {"role": "user", "content": prompt(item)}], category_for(item))
                 for item in data]
 
     started = time.time()
     model_slug = fw.get("model_slug") or fw["model"].split("/")[-1]
     run_id = "_".join([time.strftime("%Y-%m-%d_%H%M%S", time.localtime(started)), plat["slug"],
                        slug(fw["name"]), slug(model_slug), slug(fw.get("quant") or "na"),
-                       args.prompt, f"r{rep}"])
+                       'sql' if task else args.prompt, f"r{rep}"])
     run_dir = os.path.join(args.outdir, run_id)
     os.makedirs(run_dir)                       # nikdy neprepisuje existujúci beh
 
@@ -1009,6 +1029,9 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
                        "server_memory": None},
         "status": {"state": "running", "requests_done": 0, "error_count": 0, "error": None},
     }
+    if task:
+        meta['settings'].update(prompt_variant='sql', scoring_version=booksql.SCORING_VERSION,
+                                primary_scoring='local_execution', cost_scope='inference_requests_only')
     run_json = os.path.join(run_dir, "run.json")
     write_json_atomic(run_json, meta)
     print(f"\n=== {fw['name']} r{rep}/{args.reps} ({fw['base_url']}, model {fw['model']}) ===")
@@ -1054,7 +1077,7 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
         meta["phases"]["warmup_start"] = time.time()
         for _ in range(args.warmup if warm_item is not None else 0):
             client(fw, [{"role": "system", "content": system},
-                        {"role": "user", "content": build_prompt(warm_item)}], max_tokens, context)
+                        {"role": "user", "content": prompt(warm_item)}], max_tokens, context)
             cs["warmup_requests"] += 1
         meta["phases"]["warmup_end"] = time.time()
         write_json_atomic(run_json, meta)
@@ -1070,8 +1093,8 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
                 r, err = EMPTY_RESULT, f"{type(e).__name__}: {e}"
                 r = {**r, "total": time.perf_counter() - request_clock}
             t_end = time.time()
-            gold = item["qa"].get("exe_ans")
-            scoring = evaluate(r["content"], gold, args.prompt)
+            gold = item['query'] if task else item["qa"].get("exe_ans")
+            scoring = booksql.pending_score(r['content']) if task else evaluate(r["content"], gold, args.prompt)
             pred = scoring["parsed_answer"] if not err else None
             ok = scoring["correct_strict"] if not err else None
             row = {"run_id": run_id, "idx": i, "question_id": item.get("id"), **category,
@@ -1094,7 +1117,7 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
             else:
                 correct.append(ok)
             errors_in_row = errors_in_row + 1 if err else 0
-            mark = "!" if err else ("✓" if ok else "✗")
+            mark = "!" if err else ("?" if task else "✓" if ok else "✗")
             cut = " ✂ orezané (max_tokens)" if r["finish_reason"] == "length" else ""
             if not args.quiet:
                 print(f"  [{i}/{len(data)}] {mark} gold={gold} pred={pred} | TTFT {row['ttft_s']} s | "
@@ -1131,13 +1154,23 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
             except (OSError, KeyboardInterrupt):
                 pass
     st["state"] = state
+    if task and not interrupted and meta['cleanup']['state'] == 'verified':
+        try:
+            scores = booksql.score_run(task, run_dir)
+            correct = [score['correct_strict'] for score in scores]
+            meta['evaluation'] = {'state': 'completed', 'file': 'evaluation.json'}
+        except Exception as error:
+            state = st['state'] = 'failed'
+            st['error'] = f'Vyhodnotenie SQL zlyhalo: {error}'
+            meta['evaluation'] = {'state': 'failed', 'error': str(error)}
     meta["monitor_diagnostics"] = mon.diagnostics()
     meta["finished_at"] = iso(time.time())
     write_json_atomic(run_json, meta)
     chown_to_sudo_user(run_dir)
 
     n_ok = sum(1 for c in correct if c)
-    print(f"  → {state}: {n_ok}/{st['requests_done']} striktne správne, chýb {st['error_count']}"
+    label = 'SQL execution' if task else 'striktne'
+    print(f"  → {state}: {n_ok}/{st['requests_done']} {label} správne, chýb {st['error_count']}"
           + (f" | {st['error']}" if st["error"] else ""))
     if interrupted:
         raise KeyboardInterrupt
@@ -1164,7 +1197,13 @@ def main():
     ap.add_argument("--init", action="store_true", help="vytvoriť konfiguráciu (--config) a skončiť")
     ap.add_argument("--config", default=default_config_path(),
                     help="predvolene config/frameworks_mac.json na Macu, inak frameworks_pc.json")
-    ap.add_argument("--data", default=os.path.join(ROOT, "data", "finqa", "test.json"))
+    ap.add_argument('--dataset', choices=['finqa', 'booksql'], default='finqa')
+    ap.add_argument("--data", default=None)
+    ap.add_argument('--database', default=os.path.join(ROOT, 'data/booksql/raw/BookSQL/accounting.sqlite'))
+    ap.add_argument('--sql-now', help='pevný referenčný dátum YYYY-MM-DD (BookSQL)')
+    ap.add_argument('--sql-timeout', type=float, default=5.0)
+    ap.add_argument('--sql-max-rows', type=int, default=10000)
+    ap.add_argument('--validate-only', action='store_true', help='overiť dáta/SQL bez spustenia modelov')
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--reps", type=int, default=3, help="opakovania; každé so samostatným štartom servera")
     ap.add_argument("--warmup", type=int, default=1, help="zahrievacie otázky (nezapočítavajú sa)")
@@ -1184,6 +1223,11 @@ def main():
     ap.add_argument("--note", default=None, help="poznámka k behu (uloží sa do run.json)")
     ap.add_argument("--outdir", default=os.path.join(ROOT, "vysledky"), help="kam ukladať priečinky behov")
     args = ap.parse_args()
+    args.data = args.data or os.path.join(ROOT, 'data/booksql/raw/BookSQL/val.json' if args.dataset == 'booksql' else 'data/finqa/test.json')
+    if args.dataset == 'booksql':
+        args.prompt = 'answer'
+        if args.max_tokens is None:
+            args.max_tokens = 2048
     if (args.n < 1 or args.reps < 1 or args.warmup < 0
             or not all(math.isfinite(v) and v >= .05 for v in (args.interval, args.sensor_interval))):
         ap.error("n/reps musia byť kladné, warmup nezáporné a intervaly aspoň 0.05 s")
@@ -1211,8 +1255,10 @@ def main():
     if not fws:
         sys.exit("Žiadny framework na test (skontroluj enabled / --only).")
 
-    with open(args.data) as f:
-        _full = json.load(f)
+    try:
+        _full = load_dataset(args)
+    except (OSError, ValueError) as error:
+        ap.error(str(error))
     data = _full[: args.n]
     if args.sample:
         with open(args.sample) as f:
@@ -1225,14 +1271,29 @@ def main():
         data = [index[q] for q in ids]
     if not data:
         ap.error("dataset je prázdny")
+    if args.dataset == 'booksql' and not args.sample and args.n > len(_full):
+        ap.error(f'Dataset má iba {len(_full)} otázok, požadovaných {args.n}.')
     selected = {item["id"] for item in data}
     warm_item = next((item for item in _full if item["id"] not in selected), None)
+    ds_info = dataset_info(args.data, data, warm_item)
+    try:
+        args.booksql_task = prepare_booksql(args, data)
+    except (OSError, ValueError, booksql.sqlite3.Error) as error:
+        ap.error(str(error))
+    if args.booksql_task:
+        ds_info.update(name='booksql', database=args.booksql_task.metadata)
+    if args.validate_only:
+        print(f'Dataset {ds_info["name"]}: overených {len(data)} otázok, SHA-256 {ds_info["sha256"]}')
+        if args.booksql_task:
+            empty = sum(not rows for rows in args.booksql_task.gold.values())
+            nulls = sum(bool(rows) and all(v is None for r in rows for v in r)
+                        for rows in args.booksql_task.gold.values())
+            print(f'Referenčný dátum: {args.sql_now}; prázdnych výsledkov: {empty}/{len(data)}; iba NULL: {nulls}')
+        return 0
     os.makedirs(args.outdir, exist_ok=True)
-
     plat = platform_info()
     plat["slug"] = args.platform or cfg.get("platform") or platform_slug(plat)
     script_ver = script_version()
-    ds_info = dataset_info(args.data, data, warm_item)
     if script_ver["git_dirty"]:
         print("⚠ skripty/ alebo config/ majú necommitnuté zmeny – beh nebude presne reprodukovateľný")
 

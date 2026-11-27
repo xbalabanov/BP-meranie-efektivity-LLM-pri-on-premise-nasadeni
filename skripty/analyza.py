@@ -10,6 +10,7 @@ from pathlib import Path
 import statistics
 
 from finqa_scoring import evaluate, SCORING_VERSION
+import booksql
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -109,13 +110,33 @@ def load_run(path):
 def analyse_run(path):
     meta, requests, samples, warnings = load_run(path)
     settings = meta.get('settings', {})
+    is_sql = meta.get('dataset', {}).get('name') == 'booksql'
+    sql_scores, evaluation_ok = {}, True
+    if is_sql:
+        try:
+            saved = json.loads((path / 'evaluation.json').read_text())
+            entries = saved['scores']
+            if (saved['requests_sha256'] != booksql.sha256(path / 'requests.jsonl')
+                    or saved['scoring_version'] != booksql.SCORING_VERSION
+                    or [s['question_id'] for s in entries] != [r['question_id'] for r in requests]
+                    or any(type(s.get('correct_strict')) is not bool for s in entries)):
+                raise ValueError('Skóre nesedí s uloženými požiadavkami alebo verziou.')
+            sql_scores = {s['question_id']: s for s in entries}
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            evaluation_ok = False
+            warnings.append(f'BookSQL vyhodnotenie chýba alebo je neplatné: {error}')
     if meta.get('monitor_diagnostics', {}).get('sensor_errors'):
         warnings.append('Chyby senzorov: ' + json.dumps(meta['monitor_diagnostics']['sensor_errors'], ensure_ascii=False))
-    if 'decimal ratios' not in settings.get('system_prompt', ''):
+    if not is_sql and 'decimal ratios' not in settings.get('system_prompt', ''):
         warnings.append('Pôvodný prompt neurčuje desatinnú mierku percent; striktne skóre môže penalizovať správne percentá')
     details = []
     for row in requests:
-        scoring = evaluate(row.get('raw_response'), row.get('gold_answer'), settings.get('prompt_variant', 'cot'))
+        if is_sql:
+            scoring = sql_scores.get(row.get('question_id')) or {
+                **booksql.pending_score(row.get('raw_response')), 'correct_strict': False,
+                'correct_normalised': False, 'parse_status': 'evaluation_missing'}
+        else:
+            scoring = evaluate(row.get('raw_response'), row.get('gold_answer'), settings.get('prompt_variant', 'cot'))
         if row.get('error'):
             scoring.update(correct_strict=False, correct_normalised=False, format_ok=False,
                            parsed_answer=None, parse_status='request_error', scale_only=False)
@@ -179,6 +200,8 @@ def analyse_run(path):
     fw, model, platform = (meta.get(k, {}) for k in ('framework', 'model', 'platform'))
     summary = {
         'beh': meta.get('run_id', path.name), 'platforma': platform.get('slug'),
+        'dataset': meta.get('dataset', {}).get('name', 'finqa'),
+        'metrika': 'local_execution' if is_sql else 'numeric_strict',
         'framework': fw.get('name'), 'model': model.get('id'), 'kvantizacia': model.get('quant'),
         'stav': state, 'planovane': expected, 'pokusy': n,
         'chyby': sum(bool(r.get('error')) for r in details),
@@ -198,7 +221,7 @@ def analyse_run(path):
         'energia_na_spravnu_normalizovane_J': ratio(energy, normalised) if energy is not None else None,
         'start_s': meta.get('cold_start', {}).get('load_time_s'),
         'model_uz_nacitany': meta.get('cold_start', {}).get('model_already_loaded'),
-        'scoring_verzia': SCORING_VERSION,
+        'scoring_verzia': booksql.SCORING_VERSION if is_sql else SCORING_VERSION,
     }
     bounds = merge_intervals(intervals)
     starts = [a for a, b in bounds]
@@ -212,7 +235,17 @@ def analyse_run(path):
         vals = [number(s.get(key)) for s in active]
         summary['max_' + key] = max((v for v in vals if v is not None), default=None)
     summary['upozornenia'] = '; '.join(warnings)
-    eligible = state == 'completed' and expected == n and identity_ok and not any('Neplatný riadok' in w for w in warnings)
+    if is_sql:
+        summary['presnost_execution'] = ratio(strict, n) if evaluation_ok else None
+        summary['prazdne_referencne_vysledky'] = sum(r.get('gold_empty', False) for r in details)
+        summary['referencne_vysledky_iba_null'] = sum(r.get('gold_all_null', False) for r in details)
+        summary['sql_chyby'] = sum(r.get('parse_status') in ('invalid_sql', 'execution_error') for r in details)
+        if not evaluation_ok:
+            for key in ('presnost_striktna', 'presnost_normalizovana', 'cas_na_spravnu_striktne_s',
+                        'cas_na_spravnu_normalizovane_s', 'energia_na_spravnu_striktne_J',
+                        'energia_na_spravnu_normalizovane_J'):
+                summary[key] = None
+    eligible = evaluation_ok and state == 'completed' and expected == n and identity_ok and not any('Neplatný riadok' in w for w in warnings)
     return meta, summary, details, eligible
 
 
@@ -236,6 +269,7 @@ def aggregate(runs):
         group.sort(key=lambda item: (item[0].get('settings', {}).get('rep', 1), item[0].get('started_at', '')))
         first = group[0][1]
         row = {'skupina': key, 'framework': first['framework'], 'platforma': first['platforma'],
+               'dataset': first['dataset'], 'metrika': first['metrika'],
                'model': first['model'], 'pocet_behov': len(group),
                'presnost_striktna_prvy_beh': first['presnost_striktna'],
                'presnost_normalizovana_prvy_beh': first['presnost_normalizovana']}
@@ -321,9 +355,11 @@ def main():
     write_csv(args.out / 'kategorie.csv', categories)
     if args.legacy:
         write_csv(args.out / 'historicke_piloty.csv', legacy_summary(args.legacy))
-    lines = ['# Analýza behov FinQA', '',
-             'Primárne skóre: striktne rovnaká číselná mierka, tolerancia 1 % (pri nule 1e-6). '
-             'Normalizované skóre povoľuje aj ×100/÷100; ide o diagnostiku, nie oficiálne FinQA execution accuracy.', '',
+    lines = ['# Analýza benchmarkov', '',
+             'FinQA: rovnaká číselná mierka, tolerancia 1 % (pri nule 1e-6); normalizované skóre povoľuje ×100/÷100. '
+             'BookSQL: lokálna zhoda výsledkov SQL, vrátane duplicít a poradia stĺpcov; ORDER BY v referencii vyžaduje poradie riadkov. '
+             'Stĺpce striktne/normalizované pre BookSQL obsahujú rovnaké execution skóre pre kompatibilitu. '
+             'Nejde o oficiálne leaderboard metriky. Datasety sa vyhodnocujú oddelene.', '',
              'Menovateľ presnosti = všetky uložené pokusy vrátane chýb. Neúplné behy sú označené a neagregujú sa. '
              'Čas a energia patria meraným požiadavkám vrátane neúspešných; štart a warm-up sú mimo. '
              'Pri súbežnosti sa používa časové okno od začiatku prvej po koniec poslednej požiadavky.', '',
@@ -333,10 +369,10 @@ def main():
              'Pamäť je maximum zachytených vzoriek počas požiadaviek; riedky monitoring môže minúť špičky.', '',
              'Tok/s = súčet (výstupné tokeny − 1) / súčet (čas − TTFT), len s tokenmi zo servera; '
              'počty streamovaných správ nie sú tokeny. Je to klientsky odhad, nie čistá rýchlosť enginu.', '',
-             '| Beh | Stav | Pokusy | Striktne | Normalizované | s/správnu striktne | s/správnu norm. | J/správnu striktne |',
-             '|---|---|---:|---:|---:|---:|---:|---:|']
+             '| Beh | Dataset | Metrika | Stav | Pokusy | Striktne / execution | Normalizované / execution | s/správnu | s/správnu norm. | J/správnu |',
+             '|---|---|---|---|---:|---:|---:|---:|---:|---:|']
     for _, s, _, _ in runs:
-        fields = ('beh', 'stav', 'pokusy', 'spravne_striktne', 'spravne_normalizovane',
+        fields = ('beh', 'dataset', 'metrika', 'stav', 'pokusy', 'spravne_striktne', 'spravne_normalizovane',
                   'cas_na_spravnu_striktne_s', 'cas_na_spravnu_normalizovane_s', 'energia_na_spravnu_striktne_J')
         lines.append('| ' + ' | '.join(display(s[k]) for k in fields) + ' |')
     lines += ['', 'Opakovania: priemer a výberová smerodajná odchýlka časov; presnosť z prvého behu. '

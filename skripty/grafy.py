@@ -45,6 +45,8 @@ def load_series(directory):
         raise ValueError('Analýza neobsahuje žiadne skupiny dokončených behov.')
     summaries = read_csv(directory, 'suhrn.csv', (*keys, 'stav', 'beh', 'pokusy', 'planovane',
                                                   'presnost_striktna', 'presnost_normalizovana'))
+    if any(row.get('dataset', 'finqa') != 'finqa' for row in summaries):
+        raise ValueError('Tieto grafy majú popisy FinQA; pre BookSQL použi execution metriky zo suhrn.csv.')
     if len({g['platforma'] for g in groups}) != 1 or len({g['framework'] for g in groups}) != len(groups):
         raise ValueError('Použite jednu sériu na jednej platforme s jednou konfiguráciou na framework.')
 
