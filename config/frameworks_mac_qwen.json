@@ -62,9 +62,10 @@
         "llama-server"
       ],
       "extra_body": {
-        "reasoning_effort": "none"
+        "reasoning_effort": "none",
+        "repeat_penalty": 1.0
       },
-      "_poznamka": "Symbolický odkaz na rovnaký GGUF ako llama.cpp. modelKey 'qwen3.5-9b' overiť cez lms ls --json. reasoning_effort=none vypína thinking; overiť reasoning_chars=0 v quick teste.",
+      "_poznamka": "Symbolický odkaz na rovnaký GGUF ako llama.cpp. modelKey 'qwen3.5-9b' overiť cez lms ls --json. reasoning_effort=none vypína thinking; overiť reasoning_chars=0 v quick teste. repeat_penalty=1.0: LM Studio má predvolene repeatPenalty 1.1, llama.cpp/Ollama 1.0; bez neho LM Studio dávalo iné odpovede (diagnostika 12.12: zhoda s llama.cpp 3/200 → 199/200).",
       "start_mode": "oneshot",
       "model_file": "/Users/maksymbalabanov/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf"
     },

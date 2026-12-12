@@ -56,9 +56,10 @@
         "llama-server"
       ],
       "extra_body": {
-        "reasoning_effort": "none"
+        "reasoning_effort": "none",
+        "repeat_penalty": 1.0
       },
-      "_poznamka": "Symbolický odkaz na rovnaký GGUF ako llama.cpp/Ollama. start_mode=oneshot počká na načítanie. OpenAI-compatible API dostáva reasoning_effort=none (mapuje sa na vypnuté thinking); overiť reasoning_chars=0 v novom quick teste.",
+      "_poznamka": "Symbolický odkaz na rovnaký GGUF ako llama.cpp/Ollama. start_mode=oneshot počká na načítanie. OpenAI-compatible API dostáva reasoning_effort=none (mapuje sa na vypnuté thinking); overiť reasoning_chars=0 v novom quick teste. repeat_penalty=1.0: LM Studio má predvolene repeatPenalty 1.1, llama.cpp/Ollama 1.0; bez neho LM Studio dávalo iné odpovede (diagnostika 12.12: zhoda s llama.cpp 3/200 → 199/200).",
       "start_mode": "oneshot",
       "model_file": "/Users/maksymbalabanov/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf"
     },

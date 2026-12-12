@@ -91,7 +91,7 @@ DEFAULT_CONFIG = {
             "stop_cmd": "lms server stop",
             "version_cmd": "lms version",
             "process_names": ["LM Studio", "lms"],
-            "extra_body": {"reasoning_effort": "none"}
+            "extra_body": {"reasoning_effort": "none", "repeat_penalty": 1.0}
         },
         {
             "name": "mlx-lm",
