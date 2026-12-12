@@ -1,0 +1,131 @@
+{
+  "schema_version": 2,
+  "run_id": "2026-12-12_154933_rtx4090-gpu0_vllm_gemma4-e4b_BF16_cot_r1",
+  "started_at": "2026-12-12T15:49:33+01:00",
+  "finished_at": "2026-12-12T15:50:31+01:00",
+  "script_version": {
+    "sha256": "a5f61b73abc2e2912ee004c6a93d6ec335abf1e1f9eebc79ec97141f7b0118f6",
+    "git_commit": "166e87c3b62dca0e804f17510ef83c4148a2ebef",
+    "git_dirty": false,
+    "scoring_sha256": "a835c6afaeab2791f513addd06707e6ab73eb3180dc24fd754f443d74e9339bb",
+    "booksql_sha256": "ba95f607132fd6e2a24cb2b8a628b456b6c3ac042b663a57dc734b9b8e2808a4"
+  },
+  "note": "rychla kontrola",
+  "platform": {
+    "hostname": "csi-compute-1",
+    "os": "Linux-6.17.0-35-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "chip": "AMD Ryzen Threadripper PRO 7965WX 24-Cores",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "vram_gb": 24.0,
+    "ram_gb": 251.2,
+    "driver": "580.159.03",
+    "cuda": "13.0",
+    "power_source": null,
+    "slug": "rtx4090-gpu0"
+  },
+  "framework": {
+    "name": "vllm",
+    "version": "0.35.0",
+    "version_raw": "0.35.0",
+    "backend": "CUDA",
+    "api": "openai",
+    "base_url": "http://localhost:8010/v1",
+    "start_cmd": "env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 .venv-vllm/bin/vllm serve google/gemma-4-E4B-it --port 8010 --max-model-len 16384 --gpu-memory-utilization 0.85 --limit-mm-per-prompt '{\"image\": 0, \"audio\": 0}' --reasoning-parser gemma4",
+    "stop_cmd": null,
+    "start_mode": "persistent",
+    "process_names": [
+      "vllm"
+    ],
+    "extra_body": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "model": {
+    "id": "google/gemma-4-E4B-it",
+    "slug": "gemma4-e4b",
+    "quant": "BF16",
+    "file": "/home/mbalabanov/.cache/huggingface/hub/models--google--gemma-4-E4B-it/snapshots/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+    "size_on_disk_bytes": 16024810531,
+    "sha256": null,
+    "hf_revision": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+    "details": null
+  },
+  "settings": {
+    "context": 16384,
+    "temperature": 0,
+    "max_tokens": 2048,
+    "thinking": false,
+    "prompt_variant": "cot",
+    "system_prompt": "You are a financial analyst. Answer the question using the report excerpt and the table. Briefly show the calculation step by step. On the last line write exactly 'Final answer: X' where X is a single number (no units, no % sign) or 'yes'/'no'. Express percentages and percentage-point differences as decimal ratios (for example, 14.46% as 0.1446).",
+    "fewshot_k": 0,
+    "concurrency": 1,
+    "rep": 1,
+    "reps": 1,
+    "monitor_interval_s": 0.2,
+    "power": "nvml (GPU)",
+    "idle_baseline_s": 5.0,
+    "monitor_enabled": true,
+    "sensor_interval_s": 1.0,
+    "quiet": false,
+    "framework_order": "rotate",
+    "scoring_version": "2.0",
+    "primary_scoring": "strict",
+    "cost_scope": "requests_only"
+  },
+  "phases": {
+    "idle_start": 1797086979.2022119,
+    "idle_end": 1797086984.2022955,
+    "load_start": 1797086984.2022967,
+    "load_end": 1797087020.06485,
+    "warmup_start": 1797087020.0660522,
+    "warmup_end": 1797087023.9173605,
+    "unload_start": 1797087027.9968336,
+    "unload_end": 1797087031.747916
+  },
+  "dataset": {
+    "name": "finqa",
+    "split": "test",
+    "file": "data/finqa/test.json",
+    "sha256": "831dbfb2e785dbc227f895ce3f24046433467aec67b09db2bd6ac7692a8a30dc",
+    "n": 2,
+    "question_ids": [
+      "ETR/2016/page_23.pdf-2",
+      "INTC/2015/page_41.pdf-4"
+    ],
+    "warmup_question_id": "ADI/2011/page_61.pdf-2"
+  },
+  "cold_start": {
+    "load_time_s": 35.863,
+    "mem_after_load": {
+      "proc_rss_mb": 6227.2,
+      "sys_mem_mb": 11316.9,
+      "gpu_mem_mb": 20533.938,
+      "gpu_alloc_mb": null,
+      "proc_footprint_mb": null,
+      "proc_gpu_mem_mb": 20028.0
+    },
+    "warmup_requests": 1,
+    "server_memory": null,
+    "model_already_loaded": false
+  },
+  "status": {
+    "state": "completed",
+    "requests_done": 2,
+    "error_count": 0,
+    "error": null
+  },
+  "cleanup": {
+    "state": "verified",
+    "error": null
+  },
+  "monitor_diagnostics": {
+    "samples": 263,
+    "collector_wall_s": 2.168115,
+    "max_sample_wall_s": 0.088991,
+    "sensor_errors": {},
+    "note": "Čas zberu vrátane čakania na OS; nie je to CPU čas ani odhad spomalenia modelu."
+  }
+}
