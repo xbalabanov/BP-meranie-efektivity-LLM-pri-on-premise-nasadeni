@@ -1,0 +1,160 @@
+{
+  "schema_version": 2,
+  "run_id": "2026-12-10_200420_m5_lmstudio_gemma4-e4b_Q4_K_M_sql_r1",
+  "started_at": "2026-12-10T20:04:20+01:00",
+  "finished_at": "2026-12-10T20:04:42+01:00",
+  "script_version": {
+    "sha256": "a1e357a74b598c6eda6e7af994e7de9d5971379cf0042d35f6820361dc4a34f1",
+    "git_commit": "ae8729a16da5205c8d74267b392793a6563010f4",
+    "git_dirty": true,
+    "scoring_sha256": "a835c6afaeab2791f513addd06707e6ab73eb3180dc24fd754f443d74e9339bb",
+    "booksql_sha256": "ba95f607132fd6e2a24cb2b8a628b456b6c3ac042b663a57dc734b9b8e2808a4"
+  },
+  "note": "rychla kontrola",
+  "platform": {
+    "hostname": "Mac.home",
+    "os": "macOS 27.2.1 (arm64)",
+    "python": "3.14.7",
+    "chip": "Apple M5",
+    "gpu": "Apple M5",
+    "vram_gb": null,
+    "ram_gb": 16.0,
+    "driver": null,
+    "cuda": null,
+    "power_source": "AC",
+    "battery_pct": 100,
+    "slug": "m5"
+  },
+  "framework": {
+    "name": "lmstudio",
+    "version": "\u001b[38;5;166m   __   __  ___  ______          ___        _______   ____\u001b[0m",
+    "version_raw": "\u001b[38;5;166m   __   __  ___  ______          ___        _______   ____\u001b[0m\n\u001b[38;5;214m  / /  /  |/  / / __/ /___ _____/ (_)__    / ___/ /  /  _/\u001b[0m\n\u001b[38;5;226m / /__/ /|_/ / _\\ \\/ __/ // / _  / / _ \\  / /__/ /___/ /  \u001b[0m\n\u001b[38;5;46m/____/_/  /_/ /___/\\__/\\_,_/\\_,_/_/\\___/  \\___/____/___/  \u001b[0m\n\nlms is LM Studio's CLI utility for your models, server, and inference runtime.\nCLI commit: 43d4b26\n\nDocs: https://lmstudio.ai/docs/developer\nJoin our Discord: https://discord.gg/lmstudio\nContribute: https://github.com/lmstudio-ai/lms",
+    "backend": "Metal",
+    "api": "openai",
+    "base_url": "http://localhost:1234/v1",
+    "start_cmd": "lms load gemma-4-e4b-it --identifier bp-gemma4-e4b --context-length 16384 --gpu max --parallel 1 -y && lms server start --port 1234",
+    "stop_cmd": "lms server stop",
+    "start_mode": "oneshot",
+    "process_names": [
+      "LM Studio",
+      "Bionic",
+      "llmster",
+      "llama-server"
+    ],
+    "extra_body": {
+      "reasoning_effort": "none"
+    }
+  },
+  "model": {
+    "id": "bp-gemma4-e4b",
+    "slug": "gemma4-e4b",
+    "quant": "Q4_K_M",
+    "file": "/Users/maksymbalabanov/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf",
+    "size_on_disk_bytes": 4977171584,
+    "sha256": "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
+    "hf_revision": null,
+    "details": null
+  },
+  "settings": {
+    "context": 16384,
+    "temperature": 0,
+    "max_tokens": 2048,
+    "thinking": false,
+    "prompt_variant": "sql",
+    "system_prompt": "You write SQLite queries for an accounting database. Use only the provided schema. Return exactly one read-only SELECT query (WITH is allowed), without explanations or Markdown fences. Do not change data. Use the reference date in the prompt for relative dates.",
+    "fewshot_k": 0,
+    "concurrency": 1,
+    "rep": 1,
+    "reps": 1,
+    "monitor_interval_s": 0.2,
+    "power": "powermetrics (CPU+GPU+ANE)",
+    "idle_baseline_s": 5.0,
+    "monitor_enabled": true,
+    "sensor_interval_s": 1.0,
+    "quiet": false,
+    "framework_order": "rotate",
+    "scoring_version": "booksql-execution-1.1",
+    "primary_scoring": "local_execution",
+    "cost_scope": "inference_requests_only"
+  },
+  "phases": {
+    "idle_start": 1796929461.542731,
+    "idle_end": 1796929466.5477629,
+    "load_start": 1796929466.547772,
+    "load_end": 1796929469.071868,
+    "warmup_start": 1796929469.074042,
+    "warmup_end": 1796929472.49716,
+    "unload_start": 1796929477.410225,
+    "unload_end": 1796929481.5065541
+  },
+  "dataset": {
+    "name": "booksql",
+    "split": "val",
+    "file": "data/booksql/raw/BookSQL/val.json",
+    "sha256": "85cf223e390f3f769d94fcaeac775ab978f7a1af0436db563a46b6f1b1783682",
+    "n": 2,
+    "question_ids": [
+      "booksql:val:2",
+      "booksql:val:3"
+    ],
+    "warmup_question_id": "booksql:val:0",
+    "database": {
+      "file": "/Users/maksymbalabanov/Projects/BP/data/booksql/raw/BookSQL/accounting.sqlite",
+      "sha256": "89f890e3d55db08fe7f32fcfead6f56e22a3ab2615f9fc382f30e29ce9b94763",
+      "schema": "CREATE TABLE chart_of_accounts(\n                    id INTEGER ,\n                    businessID INTEGER NOT NULL,\n                    Account_name TEXT NOT NULL,\n                    Account_type TEXT NOT NULL,\n                    PRIMARY KEY(id,businessID,Account_name)\n                    );\n\nCREATE TABLE customers(\n                    id INTEGER ,\n                    businessID INTEGER NOT NULL,\n                    customer_name TEXT NOT NULL,\n                    customer_full_name TEXT ,\n                    Billing_address TEXT ,\n                    Billing_city TEXT ,\n                    Billing_state TEXT,\n                    Billing_ZIP_code INTEGER,\n                    Shipping_address TEXT ,\n                    Shipping_city TEXT ,\n                    Shipping_state TEXT ,\n                    Shipping_ZIP_code INTEGER,\n                    Balance DOUBLE ,\n                    PRIMARY KEY(id,businessID,Customer_name)\n                    );\n\nCREATE TABLE employees(\n                    id INTEGER  ,\n                    businessID TEXT NOT NULL,\n                    Employee_name TEXT NOT NULL,\n                    Employee_ID TEXT,\n                    Hire_date DATE,\n                    Billing_rate DOUBLE,\n                    Deleted TEXT,\n                    PRIMARY KEY(id,businessID,Employee_name)\n                    );\n\nCREATE TABLE master_txn_table(\n                    id INTEGER ,\n                    businessID INTEGER NOT NULL ,\n                    Transaction_ID INTEGER NOT NULL,\n                    Transaction_DATE DATE NOT NULL,\n                    Transaction_TYPE TEXT NOT NULL,\n                    Amount DOUBLE NOT NULL,\n                    CreatedDATE DATE NOT NULL,\n                    CreatedUSER TEXT NOT NULL,\n                    Account TEXT NOT NULL,\n                    AR_paid TEXT,\n                    AP_paid TEXT,\n                    Due_DATE DATE,\n                    Open_balance DOUBLE,\n                    Customers TEXT,\n                    Vendor TEXT,\n                    Product_Service TEXT,\n                    Quantity INTEGER,\n                    Rate DOUBLE,\n                    Credit DOUBLE,\n                    Debit DOUBLE,\n                    payment_method TEXT,\n                    Misc TEXT,\n                    \n                    FOREIGN KEY(businessID,Account) REFERENCES chart_of_accounts(businessID,Account_name),\n                    FOREIGN KEY(businessID,Customers) REFERENCES customers(businessID,customer_name),\n                    FOREIGN KEY(businessID,Vendor) REFERENCES vendors(businessID,Vendor_name),\n                    FOREIGN KEY(businessID,Product_Service) REFERENCES products(businessID,Product_Service),\n                    FOREIGN KEY(businessID) REFERENCES employees(businessID),\n                    FOREIGN KEY(businessID,payment_method) REFERENCES payment_method(businessID,payment_method)\n                    \n                    );\n\nCREATE TABLE payment_method(\n                    id INTEGER ,\n                    businessID TEXT NOT NULL,\n                    Payment_method TEXT ,\n                    Credit_card TEXT,\n                    PRIMARY KEY(id,businessID,Payment_method)\n                    );\n\nCREATE TABLE products(\n                    id INTEGER  ,\n                    businessID TEXT NOT NULL,\n                    Product_Service TEXT NOT NULL,\n                    Product_Service_type TEXT,\n                    PRIMARY KEY(id,businessID,Product_Service)\n                    );\n\nCREATE TABLE vendors(\n                    id INTEGER  ,\n                    businessID TEXT NOT NULL,\n                    Vendor_name TEXT NOT NULL,\n                    Billing_address TEXT,\n                    Billing_city TEXT,\n                    Billing_state TEXT,\n                    Billing_ZIP_code INTEGER,\n                    Balance DOUBLE,\n                    PRIMARY KEY(id,businessID,Vendor_name)\n                   \n                    );",
+      "reference_date": "2023-04-26",
+      "timeout_s": 5.0,
+      "max_rows": 10000,
+      "sqlite_version": "3.53.4",
+      "metric": "local_execution",
+      "comparison": "exact_values_bag_or_ordered",
+      "evaluation_scope": "after_model_unload",
+      "text_values_lowercase": true,
+      "literal_normalisation": "lowercase_string_literals_without_percent",
+      "sample_filter": "reference_non_empty_not_all_null"
+    },
+    "selection": {
+      "filter": "reference_non_empty_not_all_null",
+      "order": "file_order",
+      "skipped": {
+        "empty": 1,
+        "all_null": 1
+      }
+    }
+  },
+  "cold_start": {
+    "load_time_s": 2.524,
+    "mem_after_load": {
+      "proc_rss_mb": 5747.8,
+      "sys_mem_mb": 9683.6,
+      "gpu_mem_mb": 3815.2,
+      "gpu_alloc_mb": 5023.5,
+      "proc_footprint_mb": 1138.8,
+      "proc_gpu_mem_mb": null
+    },
+    "warmup_requests": 1,
+    "server_memory": null,
+    "model_already_loaded": null
+  },
+  "status": {
+    "state": "completed",
+    "requests_done": 2,
+    "error_count": 0,
+    "error": null
+  },
+  "cleanup": {
+    "state": "verified",
+    "error": null
+  },
+  "evaluation": {
+    "state": "completed",
+    "file": "evaluation.json"
+  },
+  "monitor_diagnostics": {
+    "samples": 100,
+    "collector_wall_s": 1.123631,
+    "max_sample_wall_s": 0.091871,
+    "sensor_errors": {},
+    "note": "Čas zberu vrátane čakania na OS; nie je to CPU čas ani odhad spomalenia modelu."
+  }
+}

@@ -12,7 +12,7 @@
       "model": "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
       "model_slug": "gemma4-e4b",
       "quant": "Q4_K_M",
-      "start_cmd": "llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99",
+      "start_cmd": "env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99",
       "stop_cmd": null,
       "version_cmd": "llama-server --version",
       "process_names": [
@@ -36,6 +36,28 @@
         "ollama"
       ],
       "extra_body": {}
+    },
+    {
+      "name": "vllm",
+      "enabled": true,
+      "api": "openai",
+      "backend": "CUDA",
+      "base_url": "http://localhost:8010/v1",
+      "model": "google/gemma-4-E4B-it",
+      "model_slug": "gemma4-e4b",
+      "quant": "BF16",
+      "start_cmd": "env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 .venv-vllm/bin/vllm serve google/gemma-4-E4B-it --port 8010 --max-model-len 16384 --gpu-memory-utilization 0.85 --limit-mm-per-prompt '{\"image\": 0, \"audio\": 0}' --reasoning-parser gemma4",
+      "stop_cmd": null,
+      "version_cmd": ".venv-vllm/bin/vllm --version",
+      "process_names": [
+        "vllm"
+      ],
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "_poznamka": "vLLM nepoužíva GGUF: originálne BF16 váhy (iné ako Q4_K_M, uviesť ako obmedzenie). Vlastný venv .venv-vllm (torch je veľký). Pamäť: vLLM si vopred zaberie gpu-memory-utilization × VRAM, NVML preto neukazuje veľkosť modelu. Port 8010 – ak je na serveri obsadený, zmeniť v base_url aj --port."
     },
     {
       "name": "lmstudio",

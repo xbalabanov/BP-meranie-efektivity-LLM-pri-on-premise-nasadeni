@@ -69,6 +69,81 @@ class EnergyTests(unittest.TestCase):
         samples = [{'t': t, 'power_t': 0, 'power_w': 10} for t in range(10)]
         self.assertIsNone(analyza.integrate_power(samples, [(0, 9)], 1)[0])
 
+    def test_nvml_counter_is_interpolated_clipped_and_never_bridges_gaps(self):
+        samples = [{'t': t, 'gpu_energy_j': 1000 + 50 * t} for t in range(5)]
+        energy, coverage = analyza.counter_energy(samples, [(.5, 1.5), (3, 4)], 2)
+        self.assertAlmostEqual(energy, 100)
+        self.assertEqual(coverage, 1)
+        reset = [{'t': 0, 'gpu_energy_j': 900}, {'t': 1, 'gpu_energy_j': 10}, {'t': 2, 'gpu_energy_j': 60}]
+        self.assertIsNone(analyza.counter_energy(reset, [(0, 2)], 2)[0])
+        gap = [{'t': 0, 'gpu_energy_j': 0}, {'t': 5, 'gpu_energy_j': 500}]
+        self.assertIsNone(analyza.counter_energy(gap, [(0, 5)], 1)[0])
+        self.assertEqual(analyza.counter_energy([{'t': 0, 'power_w': 5}], [(0, 1)], 1), (None, None))
+
+    def test_idle_baseline_prefers_counter_then_power_and_medians_memory(self):
+        meta = {'phases': {'idle_start': 10, 'idle_end': 15}}
+        counter = [{'t': 10 + i, 'gpu_energy_j': 100 + 25 * i, 'gpu_mem_mb': 500 + i, 'sys_mem_mb': 9000}
+                   for i in range(6)]
+        idle = analyza.idle_baseline(meta, counter + [{'t': 30, 'gpu_energy_j': 9999}])
+        self.assertAlmostEqual(idle['idle_vykon_w'], 25)
+        self.assertEqual(idle['idle_gpu_mem_mb'], 502.5)
+        self.assertEqual(idle['idle_sys_mem_mb'], 9000)
+        power = [{'t': 10 + i, 'power_t': 10 + i, 'power_w': w} for i, w in enumerate([4, 6])]
+        self.assertAlmostEqual(analyza.idle_baseline(meta, power)['idle_vykon_w'], 5)
+        self.assertIsNone(analyza.idle_baseline({'phases': {}}, power)['idle_vykon_w'])
+
+    def test_server_memory_unified_uses_system_above_idle(self):
+        rows = [{'sys_mem_mb': '9000', 'proc_footprint_mb': '1800', 'proc_rss_mb': '2000'},
+                {'sys_mem_mb': '10500'}]
+        self.assertEqual(analyza.server_memory(rows, {'idle_sys_mem_mb': 5000}, True), (5500, 'system_nad_idle'))
+        self.assertEqual(analyza.server_memory(rows, {'idle_sys_mem_mb': None}, True), (None, None))
+
+    def test_server_memory_discrete_gpu_process_vram_or_card_above_idle(self):
+        rows = [{'proc_rss_mb': '1000', 'proc_gpu_mem_mb': '6000', 'gpu_mem_mb': '20000'}]
+        self.assertEqual(analyza.server_memory(rows, {'idle_gpu_mem_mb': 500}, False), (7000, 'rss+vram_procesu'))
+        rows = [{'proc_rss_mb': '1000', 'gpu_mem_mb': '6500'}]
+        self.assertEqual(analyza.server_memory(rows, {'idle_gpu_mem_mb': 500}, False),
+                         (7000, 'rss+vram_karty_nad_idle'))
+        self.assertEqual(analyza.server_memory(rows, {'idle_gpu_mem_mb': None}, False), (None, None))
+
+    def test_old_runs_use_samples_before_load_for_memory_only(self):
+        meta = {'phases': {'load_start': 5}}
+        rows = [{'t': 1, 'sys_mem_mb': 7000, 'power_w': 3, 'power_t': 1}, {'t': 6, 'sys_mem_mb': 12000}]
+        idle = analyza.idle_baseline(meta, rows)
+        self.assertEqual(idle['idle_sys_mem_mb'], 7000)
+        self.assertIsNone(idle['idle_vykon_w'])
+        self.assertIn('pred_startom', idle['idle_zdroj'])
+        self.assertIsNone(analyza.idle_baseline({'phases': {}}, rows)['idle_zdroj'])
+
+    def test_run_summary_uses_counter_idle_and_server_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            meta = {'run_id': 'pc', 'status': {'state': 'completed'}, 'dataset': {'n': 1, 'question_ids': ['q']},
+                    'settings': {'prompt_variant': 'cot', 'system_prompt': 'decimal ratios', 'monitor_interval_s': .5},
+                    'phases': {'idle_start': 0, 'idle_end': 2, 'load_end': 3, 'warmup_end': 4}}
+            (path / 'run.json').write_text(json.dumps(meta))
+            (path / 'requests.jsonl').write_text(json.dumps(
+                {'question_id': 'q', 't_start': 10, 't_end': 12, 'total_s': 2, 'ttft_s': .5,
+                 'out_tokens': 31, 'token_source': 'usage', 'raw_response': 'Final answer: 1',
+                 'gold_answer': 1}) + '\n')
+            rows = [{'t': t / 2, 'gpu_energy_j': 20 * (t / 2) if t <= 4 else 40 + 100 * (t / 2 - 2),
+                     'power_w': 1, 'power_t': t / 2, 'gpu_mem_mb': 600 if t <= 4 else 7000,
+                     'proc_rss_mb': '' if t <= 4 else 1200, 'proc_gpu_mem_mb': '' if t <= 4 else 5800}
+                    for t in range(0, 27)]
+            with (path / 'monitor.csv').open('w', newline='') as f:
+                writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                writer.writeheader(); writer.writerows(rows)
+            summary = analyza.analyse_run(path)[1]
+        self.assertEqual(summary['energia_metoda'], 'nvml_pocitadlo')
+        self.assertAlmostEqual(summary['energia_J'], 200)
+        self.assertAlmostEqual(summary['idle_vykon_w'], 20)
+        self.assertAlmostEqual(summary['energia_nad_idle_J'], 160)
+        self.assertEqual(summary['max_pamat_servera_mb'], 7000)
+        self.assertEqual(summary['pamat_metoda'], 'rss+vram_procesu')
+        self.assertEqual(summary['max_gpu_mem_mb_nad_idle'], 6400)
+        self.assertEqual(summary['pamat_po_nacitani_mb'], 1200 + 5800)
+        self.assertAlmostEqual(summary['generovanie_tok_s'], 20)
+
 
 class AnalysisTests(unittest.TestCase):
     def make_run(self, path, state='completed'):
@@ -158,6 +233,70 @@ class MonitorTests(unittest.TestCase):
             rows = [mon._sample() for _ in range(6)]
         self.assertEqual(mon._ioreg_stats.call_count, 2)
         self.assertIsNone(rows[1]['gpu_mem_mb'])
+
+    def test_footprint_sums_server_processes_and_reports_denied_pid(self):
+        mon = runner.Monitor('unused', ['server'], False, enabled=False)
+        mon._procs = [SimpleNamespace(pid=1), SimpleNamespace(pid=2), SimpleNamespace(pid=3)]
+        sizes = {1: 3 * 2 ** 20, 2: 5 * 2 ** 20}
+        def read(pid):
+            if pid not in sizes: raise OSError(3, 'proc_pid_rusage')   # proces práve skončil
+            return sizes[pid]
+        mon._footprint = read
+        self.assertEqual(mon._proc_footprint_mb(), 8)
+        self.assertNotIn('footprint', mon.sensor_errors)
+        sizes.pop(2)
+        mon._footprint = lambda pid: sizes[pid] if pid in sizes else (_ for _ in ()).throw(PermissionError(1, 'denied'))
+        self.assertEqual(mon._proc_footprint_mb(), 3)
+        self.assertIn('footprint', mon.sensor_errors)
+        mon._procs = []
+        self.assertIsNone(mon._proc_footprint_mb())
+
+    def test_footprint_reader_reads_own_process_on_mac(self):
+        read = runner._footprint_reader()
+        if sys.platform != 'darwin':
+            self.assertIsNone(read)
+        else:
+            self.assertGreater(read(runner.os.getpid()), 0)
+
+    def test_nvml_process_vram_and_energy_counter(self):
+        mon = runner.Monitor('unused', ['server'], False, enabled=False)
+        nvml = Mock()
+        nvml.nvmlDeviceGetPowerUsage.return_value = 300000
+        nvml.nvmlDeviceGetMemoryInfo.return_value.used = 20000 * 2 ** 20
+        nvml.nvmlDeviceGetUtilizationRates.return_value.gpu = 90
+        nvml.nvmlDeviceGetTemperature.return_value = 60
+        nvml.nvmlDeviceGetTotalEnergyConsumption.return_value = 1234567
+        nvml.nvmlDeviceGetComputeRunningProcesses.return_value = [
+            SimpleNamespace(pid=10, usedGpuMemory=5000 * 2 ** 20),
+            SimpleNamespace(pid=11, usedGpuMemory=1000 * 2 ** 20),
+            SimpleNamespace(pid=99, usedGpuMemory=9000 * 2 ** 20)]   # cudzí proces na karte
+        mon._nvml = (nvml, 'h')
+        mon.psutil = Mock(); mon.psutil.virtual_memory.return_value.used = 0
+        mon.psutil.cpu_percent.return_value = 1
+        mon._refresh_procs = Mock(return_value=True)
+        mon._procs = [Mock(pid=10, **{'memory_info.return_value.rss': 2 ** 20}), Mock(pid=11, **{'memory_info.return_value.rss': 0})]
+        row = mon._sample()
+        self.assertEqual(row['proc_gpu_mem_mb'], 6000)
+        self.assertEqual(row['gpu_energy_j'], 1234.567)
+        self.assertEqual(row['gpu_mem_mb'], 20000)
+        nvml.nvmlDeviceGetTotalEnergyConsumption.side_effect = RuntimeError('not supported')
+        nvml.nvmlDeviceGetComputeRunningProcesses.return_value = [SimpleNamespace(pid=10, usedGpuMemory=None)]
+        row = mon._sample()
+        self.assertIsNone(row['gpu_energy_j'])
+        self.assertIsNone(row['proc_gpu_mem_mb'])
+        self.assertIn('nvml_energy', mon.sensor_errors)
+        mon._sample()
+        self.assertEqual(nvml.nvmlDeviceGetTotalEnergyConsumption.call_count, 2)  # po chybe sa nevolá
+
+    def test_child_processes_belong_to_server(self):
+        mon = runner.Monitor('unused', ['ollama'], False, enabled=False)
+        child = SimpleNamespace(pid=21)
+        parent = Mock(pid=20, info={'name': 'ollama', 'cmdline': ['ollama', 'serve']})
+        parent.children.return_value = [child]
+        other = Mock(pid=30, info={'name': 'python', 'cmdline': ['python', 'x.py']})
+        mon.psutil = Mock(); mon.psutil.process_iter.return_value = [parent, other]
+        self.assertTrue(mon._refresh_procs())
+        self.assertEqual(sorted(p.pid for p in mon._procs), [20, 21])
 
     def test_empty_process_list_is_cached(self):
         mon = runner.Monitor('unused', ['server'], False, enabled=False)
@@ -315,6 +454,36 @@ class RunnerTests(unittest.TestCase):
                     self.assertTrue(all(r['total_s'] is not None for r in rows))
                 if mode == 'success':
                     self.assertTrue(all(r['correct_strict'] for r in rows))
+
+
+    def test_idle_baseline_phase_runs_before_server_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = SimpleNamespace(prompt='cot', max_tokens=64, outdir=tmp, note='test', reps=1,
+                                   interval=.2, sensor_interval=1, no_monitor=False, quiet=True,
+                                   order='rotate', power=False, startup_timeout=1, warmup=0, idle_baseline=.05)
+            fw = dict(api='ollama', name='mock', model='mock', base_url='http://unused')
+            data = [{'id': '1', 'qa': {'question': '1+1?', 'exe_ans': 2}}]
+            events = []
+            class FakeMonitor:
+                def __init__(self, *a, **k): self.power_source, self.latest = None, {}
+                def start(self): events.append('monitor')
+                def stop(self): pass
+                def diagnostics(self): return {}
+            def client(*a):
+                return {**runner.EMPTY_RESULT, 'content': 'Final answer: 2', 'reasoning': '',
+                        'total': .1, 'ttft': .01, 'out_tokens': 2, 'token_source': 'ollama'}
+            srv = dict(memory=None, version='mock', file=None, sha256=None, details=None, revision=None, size=None)
+            with patch.object(runner, 'Monitor', FakeMonitor), patch.dict(runner.CLIENTS, ollama=client), \
+                 patch.object(runner, 'start_server', side_effect=lambda *a: events.append('server')), \
+                 patch.object(runner, 'stop_server'), patch.object(runner, 'server_details', return_value=srv), \
+                 patch.object(runner, 'model_already_loaded', return_value=False):
+                runner.run_one(fw, 1, data, None, args, {}, {'slug': 'test'}, {}, {'n': 1})
+            meta = json.loads(next(Path(tmp).iterdir()).joinpath('run.json').read_text())
+        self.assertEqual(events, ['monitor', 'server'])
+        phases = meta['phases']
+        self.assertGreaterEqual(phases['idle_end'] - phases['idle_start'], .05)
+        self.assertLessEqual(phases['idle_end'], phases['load_start'])
+        self.assertEqual(meta['settings']['idle_baseline_s'], .05)
 
 
 class StreamingTests(unittest.TestCase):

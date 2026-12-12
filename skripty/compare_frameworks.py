@@ -25,7 +25,7 @@ Každé opakovanie server znovu spustí (vlastný cold start). Čas do prvého t
 Iba štandardná knižnica; voliteľne psutil (pamäť, CPU) a pynvml (NVIDIA).
 """
 import argparse, csv, datetime, hashlib, json, os, platform, re, shlex, signal, socket
-import math, subprocess, sys, threading, time
+import math, random, subprocess, sys, threading, time
 import urllib.request, urllib.error, urllib.parse
 from finqa_scoring import evaluate, SCORING_VERSION
 import booksql
@@ -506,10 +506,42 @@ def stop_server(fw, proc):
 # Hlavička je rovnaká na všetkých platformách; čo platforma nemá, ostane prázdne.
 # Pamäť v MiB. Mac: power_w = CPU+GPU+ANE z powermetrics (nie celý systém),
 # gpu_* z ioreg (AGXAccelerator), teplota v °C nie je dostupná -> thermal_pressure.
+# Mac proc_footprint_mb = phys_footprint procesov servera (len informatívne: nevidí váhy
+# v GPU bufferoch namapovaných zo súboru, preto analyza.py na Macu berie pamäť systému
+# nad kľudovým stavom). NVIDIA proc_rss_mb + proc_gpu_mem_mb (VRAM procesov servera,
+# nie celej karty). gpu_energy_j = kumulatívne počítadlo NVML.
 MONITOR_COLS = ["t", "power_w", "gpu_mem_mb", "gpu_alloc_mb", "gpu_util", "proc_rss_mb",
                 "sys_mem_mb", "cpu_util", "temp_c", "thermal_pressure", "power_t",
-                "gpu_sample_t", "sample_duration_s"]
+                "gpu_sample_t", "sample_duration_s", "proc_footprint_mb", "proc_gpu_mem_mb",
+                "gpu_energy_j"]
 MIB = 2 ** 20
+
+
+def _footprint_reader():
+    """phys_footprint procesu cez libproc (macOS, bez sudo pre procesy používateľa)."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        import ctypes, ctypes.util
+
+        class RusageInfoV2(ctypes.Structure):
+            _fields_ = ([("ri_uuid", ctypes.c_uint8 * 16)]
+                        + [(n, ctypes.c_uint64) for n in (
+                            "ri_user_time", "ri_system_time", "ri_pkg_idle_wkups",
+                            "ri_interrupt_wkups", "ri_pageins", "ri_wired_size",
+                            "ri_resident_size", "ri_phys_footprint")]
+                        + [("ri_rest", ctypes.c_uint64 * 11)])
+        lib = ctypes.CDLL(ctypes.util.find_library("proc") or "/usr/lib/libSystem.B.dylib",
+                          use_errno=True)
+
+        def read(pid):
+            info = RusageInfoV2()
+            if lib.proc_pid_rusage(int(pid), 2, ctypes.byref(info)) != 0:   # 2 = RUSAGE_INFO_V2
+                raise OSError(ctypes.get_errno(), "proc_pid_rusage")
+            return info.ri_phys_footprint
+        return read
+    except Exception:
+        return None
 
 
 class Monitor:
@@ -524,6 +556,8 @@ class Monitor:
         self._pm, self._pm_vals = None, {}
         self._nvml = None
         self._procs, self._procs_t = [], 0.0
+        self._footprint = None
+        self._nvml_energy = True
         self._gpu_t = 0.0
         self.samples = 0
         self.sample_seconds = 0.0
@@ -547,6 +581,7 @@ class Monitor:
         except Exception:
             pass
         self._ioreg = sys.platform == "darwin" and self._nvml is None
+        self._footprint = _footprint_reader()
         if power and sys.platform == "darwin":
             try:
                 self._start_powermetrics()
@@ -575,27 +610,38 @@ class Monitor:
             if m:
                 self._pm_vals["thermal_pressure"] = m.group(1).lower()
 
-    def _proc_rss_mb(self):
+    def _refresh_procs(self):
         # Aj prázdny zoznam kešovať: chýbajúci proces nesmie vyvolať sken 5×/s.
         now = time.monotonic()
-        if now - self._procs_t >= 2:
-            self._procs_t, self._procs = now, []
-            me = os.getpid()
+        if now - self._procs_t < 2:
+            return True
+        self._procs_t, self._procs = now, []
+        me = os.getpid()
+        try:
+            processes = list(self.psutil.process_iter(["name", "cmdline"]))
+        except Exception as error:
+            self.sensor_errors["processes"] = str(error)
+            return False
+        found = {}
+        for p in processes:
             try:
-                processes = list(self.psutil.process_iter(["name", "cmdline"]))
-            except Exception as error:
-                self.sensor_errors["processes"] = str(error)
-                return None
-            for p in processes:
-                try:
-                    name = (p.info["name"] or "").lower()
-                    cmd = " ".join(p.info["cmdline"] or []).lower()
-                    if p.pid == me or "compare_frameworks" in cmd:
-                        continue               # nepočítať samotný benchmark (--only ollama...)
-                    if any(n in name or n in cmd for n in self.names):
-                        self._procs.append(p)
-                except Exception:
-                    continue
+                name = (p.info["name"] or "").lower()
+                cmd = " ".join(p.info["cmdline"] or []).lower()
+                if p.pid == me or "compare_frameworks" in cmd:
+                    continue                   # nepočítať samotný benchmark (--only ollama...)
+                if any(n in name or n in cmd for n in self.names):
+                    found[p.pid] = p
+                    # Potomkovia (Ollama runner, vLLM EngineCore) patria k serveru.
+                    for child in p.children(recursive=True):
+                        found.setdefault(child.pid, child)
+            except Exception:
+                continue
+        self._procs = list(found.values())
+        return True
+
+    def _proc_rss_mb(self):
+        if not self._refresh_procs():
+            return None
         total, observed = 0, False
         for p in self._procs:
             try:
@@ -604,6 +650,35 @@ class Monitor:
             except Exception:
                 pass
         return total / MIB if observed else None
+
+    def _proc_footprint_mb(self):
+        """Súčet phys_footprint procesov servera (Mac); None, ak nie je čo merať."""
+        if not self._footprint or not self._procs:
+            return None
+        total, observed = 0, False
+        for p in self._procs:
+            try:
+                total += self._footprint(p.pid)
+                observed = True
+            except OSError as error:
+                if error.errno != 3:           # ESRCH: proces medzitým skončil (vypínanie servera)
+                    self.sensor_errors["footprint"] = f"PID {p.pid}: {error}"
+            except Exception:
+                pass
+        return total / MIB if observed else None
+
+    def _proc_gpu_mem_mb(self):
+        """VRAM procesov servera na GPU 0 (NVML); None, ak ju ovládač nehlási po procesoch."""
+        pynvml, h = self._nvml
+        pids = {p.pid for p in self._procs}
+        if not pids:
+            return None
+        used, observed = 0, False
+        for info in pynvml.nvmlDeviceGetComputeRunningProcesses(h):
+            if info.pid in pids and info.usedGpuMemory is not None:
+                used += info.usedGpuMemory
+                observed = True
+        return used / MIB if observed else None
 
     def _ioreg_stats(self):
         try:
@@ -631,6 +706,8 @@ class Monitor:
             try:
                 rss = self._proc_rss_mb()
                 row["proc_rss_mb"] = round(rss, 1) if rss is not None else None
+                footprint = self._proc_footprint_mb()
+                row["proc_footprint_mb"] = round(footprint, 1) if footprint is not None else None
                 row["sys_mem_mb"] = round(self.psutil.virtual_memory().used / MIB, 1)
                 row["cpu_util"] = self.psutil.cpu_percent(None)
             except Exception as error:
@@ -645,6 +722,18 @@ class Monitor:
                     row[key] = round(fn(), 3)
                 except Exception:
                     pass
+            if self._nvml_energy:
+                try:                           # mJ od načítania ovládača; presnejšie než vzorky výkonu
+                    row["gpu_energy_j"] = round(pynvml.nvmlDeviceGetTotalEnergyConsumption(h) / 1000.0, 3)
+                except Exception as error:
+                    self._nvml_energy = False
+                    self.sensor_errors["nvml_energy"] = str(error)
+            if self.psutil:
+                try:
+                    vram = self._proc_gpu_mem_mb()
+                    row["proc_gpu_mem_mb"] = round(vram, 1) if vram is not None else None
+                except Exception as error:
+                    self.sensor_errors["nvml_processes"] = str(error)
             row["power_t"] = time.time() if row["power_w"] is not None else None
             row["gpu_sample_t"] = time.time()
         elif self._ioreg and time.monotonic() - self._gpu_t >= self.sensor_interval:
@@ -948,6 +1037,16 @@ def load_dataset(args):
         return json.load(stream)
 
 
+def select_booksql(args, data, seed=None):
+    """First args.n informative BookSQL questions: in file order, or after a seeded
+    shuffle of the whole file (benchmark). Returns (items, skipped counts by reason)."""
+    if not args.sql_now:
+        raise ValueError('BookSQL vyžaduje --sql-now YYYY-MM-DD pre opakovateľné relatívne dátumy.')
+    order = random.Random(seed).sample(data, len(data)) if seed is not None else data
+    return booksql.select_informative(args.database, order, args.n, args.sql_now,
+                                      args.sql_timeout, args.sql_max_rows)
+
+
 def prepare_booksql(args, data):
     if getattr(args, 'dataset', 'finqa') != 'booksql':
         return None
@@ -1019,6 +1118,7 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
                      "thinking": False, "prompt_variant": args.prompt, "system_prompt": system,
                      "fewshot_k": 0, "concurrency": 1, "rep": rep, "reps": args.reps,
                      "monitor_interval_s": args.interval, "power": None,
+                     "idle_baseline_s": getattr(args, "idle_baseline", 0) if not args.no_monitor else 0,
                      "monitor_enabled": not args.no_monitor, "sensor_interval_s": args.sensor_interval,
                      "quiet": args.quiet, "framework_order": args.order,
                      "scoring_version": SCORING_VERSION, "primary_scoring": "strict",
@@ -1041,6 +1141,7 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
                   args.interval, args.sensor_interval, enabled=not args.no_monitor)
     meta["settings"]["power"] = mon.power_source
     mon.start()                                # beží už počas štartu servera a načítania modelu
+    idle_s = getattr(args, "idle_baseline", 0) if not args.no_monitor else 0
     req_f = open(os.path.join(run_dir, "requests.jsonl"), "w", encoding="utf-8")
     proc, state, errors_in_row, interrupted = None, "running", 0, False
     st = meta["status"]
@@ -1049,6 +1150,11 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
         # Model už v pamäti (server po tvrdo ukončenom behu, Ollama s nevyloženým
         # modelom) -> load_time takého behu nie je cold start.
         meta["cold_start"]["model_already_loaded"] = model_already_loaded(fw)
+        if idle_s > 0:
+            # Kľudový stav pred štartom servera: výkon a pamäť bez modelu (baseline).
+            meta["phases"]["idle_start"] = time.time()
+            time.sleep(idle_s)
+            meta["phases"]["idle_end"] = time.time()
         meta["phases"]["load_start"] = time.time()
         t0 = time.perf_counter()
         proc = start_server(fw, run_dir, args.startup_timeout)
@@ -1057,7 +1163,8 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
         cs["load_time_s"] = round(time.perf_counter() - t0, 3)
         meta["phases"]["load_end"] = time.time()
         cs["mem_after_load"] = {k: mon.latest.get(k) for k in
-                                ("proc_rss_mb", "sys_mem_mb", "gpu_mem_mb", "gpu_alloc_mb")}
+                                ("proc_rss_mb", "sys_mem_mb", "gpu_mem_mb", "gpu_alloc_mb",
+                                 "proc_footprint_mb", "proc_gpu_mem_mb")}
         srv = server_details(fw)
         cs["server_memory"] = srv["memory"]
         meta["framework"]["version"] = srv["version"] or (version_raw.splitlines()[0] if version_raw else None)
@@ -1214,6 +1321,8 @@ def main():
     ap.add_argument("--interval", type=float, default=0.2, help="perióda monitoringu v s")
     ap.add_argument("--sensor_interval", type=float, default=1.0, help="perióda drahšieho ioreg na Macu v s")
     ap.add_argument("--no-monitor", action="store_true", help="vypnúť senzory pre kontrolný beh réžie")
+    ap.add_argument("--idle_baseline", type=float, default=5.0,
+                    help="s merania kľudového stavu pred štartom servera (baseline výkonu a pamäte)")
     ap.add_argument("--quiet", action="store_true", help="nevypisovať jednotlivé otázky; JSONL sa stále flushuje")
     ap.add_argument("--order", choices=["rotate", "fixed"], default="rotate",
                     help="poradie frameworkov medzi opakovaniami")
@@ -1260,6 +1369,7 @@ def main():
     except (OSError, ValueError) as error:
         ap.error(str(error))
     data = _full[: args.n]
+    selection = None
     if args.sample:
         with open(args.sample) as f:
             ids = json.load(f)
@@ -1271,8 +1381,14 @@ def main():
         data = [index[q] for q in ids]
     if not data:
         ap.error("dataset je prázdny")
-    if args.dataset == 'booksql' and not args.sample and args.n > len(_full):
-        ap.error(f'Dataset má iba {len(_full)} otázok, požadovaných {args.n}.')
+    if args.dataset == 'booksql' and not args.sample:
+        if args.n > len(_full):
+            ap.error(f'Dataset má iba {len(_full)} otázok, požadovaných {args.n}.')
+        try:
+            data, skipped = select_booksql(args, _full)
+        except (OSError, ValueError, booksql.sqlite3.Error) as error:
+            ap.error(str(error))
+        selection = {'filter': booksql.SAMPLE_FILTER, 'order': 'file_order', 'skipped': skipped}
     selected = {item["id"] for item in data}
     warm_item = next((item for item in _full if item["id"] not in selected), None)
     ds_info = dataset_info(args.data, data, warm_item)
@@ -1282,6 +1398,8 @@ def main():
         ap.error(str(error))
     if args.booksql_task:
         ds_info.update(name='booksql', database=args.booksql_task.metadata)
+        if selection:
+            ds_info['selection'] = selection
     if args.validate_only:
         print(f'Dataset {ds_info["name"]}: overených {len(data)} otázok, SHA-256 {ds_info["sha256"]}')
         if args.booksql_task:
@@ -1289,6 +1407,11 @@ def main():
             nulls = sum(bool(rows) and all(v is None for r in rows for v in r)
                         for rows in args.booksql_task.gold.values())
             print(f'Referenčný dátum: {args.sql_now}; prázdnych výsledkov: {empty}/{len(data)}; iba NULL: {nulls}')
+            task = args.booksql_task
+            print('Normalizácia literálov: ' + ('áno (všetky texty v DB sú malými písmenami)'
+                                                if task.normalise else 'nie (DB obsahuje veľké písmená)'))
+            if selection:
+                print(f'Vynechané neinformatívne referencie pred výberom: {selection["skipped"] or "žiadne"}')
         return 0
     os.makedirs(args.outdir, exist_ok=True)
     plat = platform_info()

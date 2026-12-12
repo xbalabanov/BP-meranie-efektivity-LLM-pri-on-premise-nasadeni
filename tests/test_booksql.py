@@ -119,6 +119,102 @@ class BookSQLTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Referenčný SQL'):
             booksql.Task(self.dbpath, [{'id': 'bad', 'query': 'SELECT missing'}], '2024-02-29')
 
+    def lowercase_db(self):
+        """Like the published DB: every text value lowercase, references in title case."""
+        path = self.root / 'lower.sqlite'
+        with contextlib.closing(sqlite3.connect(path)) as con:
+            con.executescript("CREATE TABLE txn (customer TEXT, kind TEXT, amount REAL); "
+                              "INSERT INTO txn VALUES ('aaron allen','invoice',10),"
+                              "('aaron allen','bill',5),('brett page','invoice',7);")
+            con.commit()
+        data = self.root / 'lower.json'
+        data.write_text(json.dumps([
+            {'Query': 'Empty?', 'SQL': "SELECT amount FROM txn WHERE kind = 'payment'"},
+            {'Query': 'Null?', 'SQL': "SELECT sum(amount) FROM txn WHERE kind = 'payment'"},
+            {'Query': 'Broken?', 'SQL': 'SELECT amount FROM txn WHERE customer = ""Brett Page""'},
+            {'Query': 'Aaron invoices?', 'SQL': 'SELECT sum(amount) FROM txn WHERE customer = "Aaron Allen" AND kind = \'Invoice\''},
+            {'Query': 'Brett?', 'SQL': "SELECT amount FROM txn WHERE customer = 'Brett Page'"},
+            {'Query': 'Year?', 'SQL': "SELECT strftime('%Y', 'now'), count(*) FROM txn WHERE customer LIKE '%Allen%'"}]))
+        return path, booksql.load_data(data)
+
+    def test_literals_lowercased_only_without_percent(self):
+        sql = """SELECT strftime('%Y', 'now') FROM t WHERE c = "Aaron Allen" AND k = 'Invoice' AND n LIKE '%Ab%' AND x = 'it''S'"""
+        self.assertEqual(booksql.normalise_literals(sql),
+                         """SELECT strftime('%Y', 'now') FROM t WHERE c = "aaron allen" AND k = 'invoice' AND n LIKE '%Ab%' AND x = 'it''s'""")
+        self.assertFalse(booksql.text_is_lowercase(self.dbpath))
+
+    def test_lowercase_db_normalises_reference_and_prediction(self):
+        path, data = self.lowercase_db()
+        self.assertTrue(booksql.text_is_lowercase(path))
+        task = booksql.Task(path, data[3:], '2023-04-26')
+        self.assertEqual(task.gold[data[3]['id']], [(10.0,)])
+        self.assertTrue(task.metadata['text_values_lowercase'])
+        self.assertEqual(task.metadata['literal_normalisation'], booksql.LITERAL_NORMALISATION)
+        score = task.score({'raw_response': "SELECT total(amount) FROM txn WHERE customer = 'Aaron Allen' AND kind = 'invoice'",
+                            'gold_answer': data[3]['query'], 'question_id': data[3]['id']})
+        self.assertTrue(score['correct_strict'])
+        self.assertIn("'aaron allen'", score['executed_sql'])
+        self.assertEqual(score['scoring_version'], booksql.SCORING_VERSION)
+        # Uppercase data: no normalisation, so 'A' and 'a' still differ.
+        plain = booksql.Task(self.dbpath, self.data, '2024-02-29')
+        self.assertFalse(plain.normalise)
+        self.assertIsNone(plain.metadata['literal_normalisation'])
+
+    def test_uninformative_references_rejected_and_skipped(self):
+        path, data = self.lowercase_db()
+        for item, kind in ((data[0], 'prázdny'), (data[1], 'iba NULL')):
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, kind):
+                booksql.Task(path, [item], '2023-04-26')
+        selected, skipped = booksql.select_informative(path, data, 2, '2023-04-26')
+        self.assertEqual([i['id'] for i in selected], [data[3]['id'], data[4]['id']])
+        self.assertEqual(skipped, {'empty': 1, 'all_null': 1, 'error': 1})
+        with self.assertRaisesRegex(ValueError, 'iba 3'):
+            booksql.select_informative(path, data, 4, '2023-04-26')
+
+    def test_runner_and_launcher_sample_only_informative_questions(self):
+        path, data = self.lowercase_db()
+        datafile = self.root / 'lower.json'
+        out = self.root / 'output'
+        argv = ['runner', '--dataset', 'booksql', '--data', str(datafile), '--database', str(path),
+                '--sql-now', '2023-04-26', '--n', '2', '--validate-only', '--outdir', str(out)]
+        with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(runner.main(), 0)
+        self.assertIn("'empty': 1", printed.getvalue())
+        self.assertIn('Normalizácia literálov: áno', printed.getvalue())
+        common = ['--dataset', 'booksql', '--data', str(datafile), '--database', str(path),
+                  '--sql-now', '2023-04-26', '--n', '3', '--outdir', str(out)]
+        bench = launch.arguments(common + ['--mode', 'benchmark'])
+        ids = launch.benchmark_sample(bench)
+        self.assertEqual(sorted(ids), sorted(d['id'] for d in data[3:]))
+        self.assertEqual(ids, launch.benchmark_sample(launch.arguments(common + ['--mode', 'benchmark'])))
+        quick = launch.arguments(common + ['--mode', 'quick'])
+        launch.check_config(quick)
+        self.assertEqual(quick.booksql_selected['ids'], [d['id'] for d in data[3:]])
+        self.assertEqual(quick.booksql_selected['order'], 'file_order')
+
+    def test_analysis_reads_old_scoring_version_with_warning(self):
+        task = booksql.Task(self.dbpath, self.data[:1], '2024-02-29')
+        path = self.root / 'run'
+        path.mkdir()
+        row = {'idx': 0, 'question_id': self.data[0]['id'], 'raw_response': 'SELECT sum(amount) FROM txn',
+               'gold_answer': self.data[0]['query'], 'error': None, 't_start': 1, 't_end': 2,
+               'ttft_s': .1, 'total_s': 1, 'output_tokens': 5}
+        (path / 'requests.jsonl').write_text(json.dumps(row) + '\n')
+        (path / 'run.json').write_text(json.dumps({
+            'dataset': {'name': 'booksql', 'n': 1, 'question_ids': [row['question_id']], 'database': task.metadata},
+            'settings': {'prompt_variant': 'sql'}, 'status': {'state': 'completed'}}))
+        booksql.score_run(task, path)
+        saved = json.loads((path / 'evaluation.json').read_text())
+        saved['scoring_version'] = 'booksql-execution-1.0'
+        (path / 'evaluation.json').write_text(json.dumps(saved))
+        _, summary, _, eligible = analyza.analyse_run(path)
+        self.assertEqual(summary['scoring_verzia'], 'booksql-execution-1.0')
+        self.assertIn('Staršie BookSQL skóre', summary['upozornenia'])
+        saved['scoring_version'] = 'booksql-execution-9.9'
+        (path / 'evaluation.json').write_text(json.dumps(saved))
+        _, summary, _, _ = analyza.analyse_run(path)
+        self.assertIsNone(summary['presnost_execution'])
+
     def test_launcher_dry_run_with_real_sql_preflight_has_no_side_effects(self):
         out = self.root / 'output'
         argv = ['--dataset', 'booksql', '--data', str(self.datafile), '--database', str(self.dbpath),

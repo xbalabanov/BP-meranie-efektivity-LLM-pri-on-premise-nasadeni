@@ -2,6 +2,14 @@
 
 This is a local execution metric on one database, not the official leaderboard.
 Reference rows are prepared before inference; predictions are scored after unload.
+
+The published accounting database stores every text value in lowercase, while
+many reference queries use title-case literals ("Aaron Allen"). When the database
+is verified to contain no uppercase text, string literals in the reference and in
+the generated SQL are lowercased in the same way before execution (literals with
+% are kept: strftime formats and LIKE patterns). Only references whose result is
+non-empty and not entirely NULL are informative; others are excluded from samples
+because an empty reference also matches many wrong queries.
 """
 from collections import Counter
 import datetime
@@ -13,7 +21,12 @@ import re
 import sqlite3
 import time
 
-SCORING_VERSION = 'booksql-execution-1.0'
+SCORING_VERSION = 'booksql-execution-1.1'
+# Older sidecars stay readable; 1.0 executed literals unchanged and had no sample filter.
+KNOWN_SCORING_VERSIONS = ('booksql-execution-1.0', SCORING_VERSION)
+LITERAL_NORMALISATION = 'lowercase_string_literals_without_percent'
+SAMPLE_FILTER = 'reference_non_empty_not_all_null'
+_LITERAL = re.compile(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"")
 SYSTEM_PROMPT = ('You write SQLite queries for an accounting database. Use only the '
                  'provided schema. Return exactly one read-only SELECT query (WITH is '
                  'allowed), without explanations or Markdown fences. Do not change data. '
@@ -145,6 +158,34 @@ class Database:
             con.close()
 
 
+def normalise_literals(sql):
+    """Lowercase quoted literals except those with %; keywords and comments stay unchanged."""
+    return _LITERAL.sub(lambda m: m.group(0) if '%' in m.group(0) else m.group(0).lower(), sql)
+
+
+def text_is_lowercase(path):
+    """True if no TEXT value in any user table differs from its lowercase form."""
+    con = sqlite3.connect(Path(path).as_uri() + '?mode=ro', uri=True)
+    try:
+        for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                                    "AND name NOT LIKE 'sqlite_%'").fetchall():
+            quoted = '"' + table.replace('"', '""') + '"'
+            for column in con.execute(f'PRAGMA table_info({quoted})').fetchall():
+                col = '"' + column[1].replace('"', '""') + '"'
+                if con.execute(f"SELECT 1 FROM {quoted} WHERE typeof({col})='text' "
+                               f"AND {col} != lower({col}) LIMIT 1").fetchone():
+                    return False
+        return True
+    finally:
+        con.close()
+
+
+def reference_status(rows):
+    if not rows:
+        return 'empty'
+    return 'all_null' if all(v is None for r in rows for v in r) else 'ok'
+
+
 def result_match(pred, gold, ordered=False):
     # Column order, duplicates, NULLs and text case matter. SQLite numeric 1 == 1.0.
     return pred == gold if ordered else Counter(pred) == Counter(gold)
@@ -165,22 +206,61 @@ def pending_score(text):
             'scoring_version': SCORING_VERSION}
 
 
+def select_informative(database, items, n, now, timeout=5.0, max_rows=10000):
+    """First n items (in the given order) whose reference result is informative.
+
+    Returns the items and the number skipped per reason; the order of the input
+    (file order or a seeded shuffle) decides the sample, so it stays reproducible.
+    """
+    db = Database(database, now, timeout, max_rows)
+    normalise = text_is_lowercase(db.path)
+    selected, skipped = [], Counter()
+    for item in items:
+        if len(selected) == n:
+            break
+        sql = normalise_literals(item['query']) if normalise else item['query']
+        try:
+            status = reference_status(db.execute(sql))
+        except (ValueError, sqlite3.Error):
+            status = 'error'
+        if status == 'ok':
+            selected.append(item)
+        else:
+            skipped[status] += 1
+    if len(selected) < n:
+        raise ValueError(f'BookSQL: iba {len(selected)} otázok má neprázdnu referenciu, požadovaných {n}.')
+    return selected, dict(skipped)
+
+
 class Task:
     def __init__(self, database, data, now, timeout=5.0, max_rows=10000):
         self.db = Database(database, now, timeout, max_rows)
         self.schema = self.db.schema()
+        self.normalise = text_is_lowercase(self.db.path)
         self.metadata = {'file': str(self.db.path), 'sha256': sha256(self.db.path),
                          'schema': self.schema, 'reference_date': self.db.now,
                          'timeout_s': timeout, 'max_rows': max_rows,
                          'sqlite_version': sqlite3.sqlite_version,
                          'metric': 'local_execution', 'comparison': 'exact_values_bag_or_ordered',
-                         'evaluation_scope': 'after_model_unload'}
+                         'evaluation_scope': 'after_model_unload',
+                         'text_values_lowercase': self.normalise,
+                         'literal_normalisation': LITERAL_NORMALISATION if self.normalise else None,
+                         'sample_filter': SAMPLE_FILTER}
         self.gold = {}
         for item in data:
             try:
-                self.gold[item['id']] = self.db.execute(item['query'])
+                rows = self.db.execute(self.executable(item['query']))
             except (ValueError, sqlite3.Error) as error:
                 raise ValueError(f'Referenčný SQL {item["id"]} zlyhal: {error}') from error
+            status = reference_status(rows)
+            if status != 'ok':
+                kind = 'prázdny' if status == 'empty' else 'iba NULL'
+                raise ValueError(f'Referenčný SQL {item["id"]} má {kind} výsledok; taká otázka '
+                                 'nerozlišuje správny a nesprávny dotaz, vyber inú vzorku.')
+            self.gold[item['id']] = rows
+
+    def executable(self, sql):
+        return normalise_literals(sql) if self.normalise else sql
 
     def prompt(self, item):
         return (f'SQLite schema:\n{self.schema}\n\nReference date (UTC): {self.db.now}\n'
@@ -196,7 +276,10 @@ class Task:
         if not score['parsed_answer']:
             return score
         try:
-            pred = self.db.execute(score['parsed_answer'])
+            executed = self.executable(score['parsed_answer'])
+            if executed != score['parsed_answer']:
+                score['executed_sql'] = executed
+            pred = self.db.execute(executed)
             # SQLite parsing establishes valid SQL; ORDER BY in reference makes row
             # order significant (conservative if a nested query also orders rows).
             ordered = requires_order(row['gold_answer'])

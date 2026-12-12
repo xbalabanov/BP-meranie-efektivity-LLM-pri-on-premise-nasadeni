@@ -120,11 +120,13 @@ def build_plan(args, run_dir, config_path, mac=None):
 def check_config(args):
     config = json.loads(args.config.read_text())
     frameworks = {fw['name']: fw for fw in config['frameworks'] if fw.get('enabled', True)}
-    required = set(['ollama'] + ([] if args.len_rezia else args.frameworks))
+    # Ollama je povinná len pre bloky réžie (full) alebo keď sa meria; inak napr.
+    # konfigurácia iného modelu nemusí mať Ollama vôbec.
+    required = set(([] if args.len_rezia else args.frameworks) + (['ollama'] if args.mode == 'full' else []))
     missing = required - frameworks.keys()
     if missing:
         raise RuntimeError('V konfigurácii chýbajú zapnuté frameworky: ' + ', '.join(sorted(missing)))
-    if frameworks['ollama'].get('api') != 'ollama':
+    if 'ollama' in required and frameworks['ollama'].get('api') != 'ollama':
         raise RuntimeError('Kontrola réžie potrebuje natívny Ollama klient (api=ollama).')
     data = runner.load_dataset(args)
     if not data:
@@ -137,12 +139,8 @@ def check_config(args):
         if len(set(ids)) != len(ids) or set(ids) - available:
             raise RuntimeError('Vzorka obsahuje duplicitné alebo neznáme ID.')
     if args.dataset == 'booksql':
-        if not args.sample and args.n > len(data):
-            raise RuntimeError(f'Dataset má iba {len(data)} otázok, požadovaných {args.n}.')
-        selected = (ids if args.sample else
-                    random.Random(args.seed).sample([r['id'] for r in data], args.n)
-                    if args.mode == 'benchmark' else [r['id'] for r in data[:args.n]])
         index = {r['id']: r for r in data}
+        selected = ids if args.sample else booksql_selection(args, data)['ids']
         task = runner.prepare_booksql(args, [index[q] for q in selected])
         args.dataset_metadata = {'name': 'booksql', 'sha256': runner.file_sha256(str(args.data)),
                                  'database': task.metadata}
@@ -164,9 +162,29 @@ def check_dependencies(frameworks, required, power):
         raise RuntimeError('Chýba powermetrics. Použi --bez-energie alebo oprav inštaláciu systému.')
 
 
+def booksql_selection(args, data=None):
+    """Informative BookSQL questions (non-empty, not all-NULL reference), cached on args.
+
+    Benchmark: seeded shuffle of the whole file, then the first n informative questions.
+    Quick/full: first n informative questions in file order (the runner selects the same).
+    """
+    if getattr(args, 'booksql_selected', None) is None:
+        data = data if data is not None else runner.load_dataset(args)
+        if args.n > len(data):
+            raise RuntimeError(f'Dataset má iba {len(data)} otázok, požadovaných {args.n}.')
+        seed = args.seed if args.mode == 'benchmark' else None
+        items, skipped = runner.select_booksql(args, data, seed)
+        args.booksql_selected = {'filter': runner.booksql.SAMPLE_FILTER,
+                                 'order': 'seeded_shuffle' if seed is not None else 'file_order',
+                                 'seed': seed, 'skipped': skipped, 'ids': [i['id'] for i in items]}
+    return args.booksql_selected
+
+
 def benchmark_sample(args):
     if args.mode != 'benchmark' or args.sample:
         return None
+    if args.dataset == 'booksql':
+        return booksql_selection(args)['ids']
     data = runner.load_dataset(args)
     if args.n > len(data):
         raise RuntimeError(f'Dataset má iba {len(data)} otázok, požadovaných {args.n}.')
@@ -431,6 +449,10 @@ def main(argv=None):
         return 0
     print(f'Plán: {sum(s["expected_runs"] for s in remaining)} behov, '
           f'{"pevná vzorka" if args.sample else str(args.n) + " otázok na beh"}.', flush=True)
+    selection = getattr(args, 'booksql_selected', None)
+    if selection:
+        print(f'BookSQL vzorka: {selection["order"]}, vynechané neinformatívne referencie: '
+              f'{selection["skipped"] or "žiadne"}', flush=True)
     for step in steps:
         if step['status'] == 'completed':
             print(f'  {step["name"]}: hotové, preskakujem', flush=True)
@@ -463,13 +485,17 @@ def main(argv=None):
                     'steps': steps, 'analysis_dir': str(output), 'analysis_status': 'pending'}
         if args.dataset == 'booksql':
             manifest['dataset'] = args.dataset_metadata
+            selection = getattr(args, 'booksql_selected', None)
+            if selection:
+                manifest['sample_selection'] = {k: v for k, v in selection.items() if k != 'ids'}
     manifest_path = series / 'seria.json'
     save_manifest(manifest_path, manifest)
     owned_ollama, awake, code = None, None, 1
     try:
         awake = keep_awake()
-        owned_ollama = ensure_ollama(frameworks['ollama'], series)
-        validate_model(frameworks['ollama'])
+        if 'ollama' in required:
+            owned_ollama = ensure_ollama(frameworks['ollama'], series)
+            validate_model(frameworks['ollama'])
         if power and os.geteuid() != 0:
             print('Na meranie energie autorizuj sudo. Celý skript spúšťaj ako bežný používateľ.', flush=True)
             if subprocess.call(['sudo', '-v']):

@@ -1,0 +1,33 @@
+{
+  "scoring_version": "booksql-execution-1.0",
+  "requests_sha256": "b08c3de33aab95450bb2c5d6b5ca2bd6aab58e43d51e4556ffce029ae3e986b1",
+  "scores": [
+    {
+      "question_id": "booksql:val:0",
+      "parsed_answer": "SELECT T1.Account_name FROM chart_of_accounts AS T1 INNER JOIN master_txn_table AS T2 ON T1.id = T2.Account AND T1.businessID = T2.businessID WHERE T2.Transaction_TYPE = 'Expense' AND T2.Transaction_DATE BETWEEN '2023-04-26' AND '2023-04-26' ORDER BY SUM(T2.Debit) DESC LIMIT 1",
+      "parse_status": "execution_error",
+      "format_ok": true,
+      "correct_strict": false,
+      "correct_normalised": false,
+      "scale_only": false,
+      "scoring_version": "booksql-execution-1.0",
+      "execution_error": "misuse of aggregate: SUM()"
+    },
+    {
+      "question_id": "booksql:val:1",
+      "parsed_answer": "SELECT AVG(T1.Quantity) FROM master_txn_table AS T1 INNER JOIN payment_method AS T2 ON T1.payment_method = T2.Payment_method AND T1.businessID = T2.businessID WHERE T2.Payment_method = 'sales receipts'",
+      "parse_status": "executed",
+      "format_ok": true,
+      "correct_strict": true,
+      "correct_normalised": true,
+      "scale_only": false,
+      "scoring_version": "booksql-execution-1.0",
+      "execution_error": null,
+      "predicted_row_count": 1,
+      "gold_row_count": 1,
+      "gold_empty": false,
+      "gold_all_null": true,
+      "ordered": false
+    }
+  ]
+}

@@ -14,6 +14,32 @@ import compare_frameworks as runner
 
 
 class PlanTests(unittest.TestCase):
+    def test_model_config_without_ollama_is_valid_outside_full_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / 'qwen.json'
+            config.write_text(json.dumps({'frameworks': [
+                {'name': 'llama.cpp', 'api': 'openai', 'base_url': 'http://x', 'model': 'm'}]}))
+            args = launch.arguments(['--mode', 'benchmark', '--config', str(config), '--frameworks', 'llama.cpp'])
+            _, _, required = launch.check_config(args)
+            self.assertEqual(required, {'llama.cpp'})
+            args = launch.arguments(['--mode', 'full', '--config', str(config), '--frameworks', 'llama.cpp'])
+            with self.assertRaises(RuntimeError):
+                launch.check_config(args)
+
+    def test_extended_sample_keeps_original_prefix_and_is_deterministic(self):
+        import rozsir_vzorku
+        data = [{'id': str(i)} for i in range(50)]
+        base = ['7', '3', '42']
+        first = rozsir_vzorku.finqa_sample(data, base, 10, 42)
+        self.assertEqual(first[:3], base)
+        self.assertEqual(len(set(first)), 10)
+        self.assertEqual(first, rozsir_vzorku.finqa_sample(data, base, 10, 42))
+        for bad in (['7', '7'], ['nope']):
+            with self.assertRaises(ValueError):
+                rozsir_vzorku.finqa_sample(data, bad, 10, 42)
+        with self.assertRaises(ValueError):
+            rozsir_vzorku.finqa_sample(data, base, 51, 42)
+
     def test_quick_is_two_questions_on_four_frameworks_with_power(self):
         with patch.object(launch.sys, 'platform', 'darwin'):
             args = launch.arguments(['--mode', 'quick'])

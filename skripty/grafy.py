@@ -258,10 +258,286 @@ def render(plt, directory, out):
         print(f'{filename}.pdf / .png')
 
 
+# --- Porovnanie viacerých sérií (modely × frameworky × datasety) ---------------------------------
+
+MODELS = {'gemma4-e4b': 'Gemma 4 E4B', 'qwen3.5-9b': 'Qwen3.5 9B'}
+MODEL_COLORS = ('#245785', '#a84e16', '#177362', '#73519b')
+MARKERS = ('o', 's', 'D', '^', 'v', 'P')
+DATASETS = {'finqa': 'FinQA', 'booksql': 'BookSQL'}
+METRIC_NAMES = {'finqa': 'striktná presnosť', 'booksql': 'execution accuracy'}
+
+
+def model_slug(row):
+    """Slug modelu z názvu behu <dátum>_<čas>_<platforma>_<framework>_<slug>_..., inak ID modelu."""
+    parts = row['beh'].split('_')
+    if len(parts) > 5 and parts[3] == row['framework']:
+        return parts[4]
+    return row['model']
+
+
+def wilson(correct, n, z=1.96):
+    """95 % Wilsonov interval podielu správnych odpovedí."""
+    if not n:
+        return None, None
+    p = correct / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return centre - half, centre + half
+
+
+def load_comparison(directories):
+    """Zlúči suhrn.csv a audit viacerých analyzovaných sérií; jeden záznam na (dataset, model, framework)."""
+    groups, seen, platforms = defaultdict(list), set(), set()
+    questions = defaultdict(dict)
+    for directory in directories:
+        summaries = read_csv(directory, 'suhrn.csv', ('beh', 'platforma', 'dataset', 'framework', 'model', 'stav',
+                                                      'pokusy', 'planovane', 'spravne_striktne'))
+        complete = {row['beh'] for row in summaries
+                    if row['stav'] == 'completed' and int(row['pokusy']) == int(row['planovane'])}
+        for row in read_csv(directory, 'audit_odpovedi.csv', ('beh', 'question_id')):
+            if row['beh'] in complete:
+                questions[row['beh']].setdefault('ids', []).append(row['question_id'])
+        for row in summaries:
+            if row['beh'] not in complete:
+                print(f'Vynechaný nedokončený beh: {row["beh"]}')
+                continue
+            if row['beh'] in seen:
+                raise ValueError(f'Beh {row["beh"]} je zadaný viackrát.')
+            seen.add(row['beh'])
+            platforms.add(row['platforma'])
+            groups[(row.get('dataset') or 'finqa', model_slug(row), row['framework'])].append(row)
+    if not groups:
+        raise ValueError('Zadané série neobsahujú žiadny dokončený beh.')
+    if len(platforms) != 1:
+        raise ValueError(f'Grafy porovnávajú len jednu platformu, zadané sú: {", ".join(sorted(map(str, platforms)))}.')
+    reference = {}
+    for (dataset, _, _), rows in groups.items():
+        for row in rows:
+            ids = tuple(questions[row['beh']].get('ids', ()))
+            if len(ids) != int(row['pokusy']):
+                raise ValueError(f'{row["beh"]}: audit nemá všetky otázky.')
+            if reference.setdefault(dataset, ids) != ids:
+                raise ValueError(f'{DATASETS.get(dataset, dataset)}: behy nemajú rovnaké otázky v rovnakom poradí, '
+                                 'porovnanie by nebolo párové.')
+    return groups, next(iter(platforms))
+
+
+def comparison_table(groups):
+    """Priemer (a SD pri opakovaniach) metrík pre každú kombináciu dataset × model × framework."""
+    metrics = ('presnost_striktna', 'generovanie_tok_s', 'ttft_median_s', 'cas_na_spravnu_striktne_s',
+               'energia_na_otazku_J', 'energia_na_spravnu_striktne_J', 'energia_nad_idle_na_spravnu_striktne_J',
+               'max_gpu_mem_mb_nad_idle', 'pamat_po_nacitani_mb', 'max_pamat_servera_mb')
+    table = []
+    for (dataset, model, framework), rows in groups.items():
+        first = rows[0]
+        correct, n = int(first['spravne_striktne']), int(first['pokusy'])
+        low, high = wilson(correct, n)
+        entry = {'dataset': dataset, 'model': model, 'framework': framework, 'kvantizacia': first.get('kvantizacia'),
+                 'behov': len(rows), 'spravne_striktne_prvy_beh': correct, 'pokusy': n,
+                 'presnost_ci95_dolna': low, 'presnost_ci95_horna': high,
+                 'zdroj_vykonu': first.get('zdroj_vykonu'), 'behy': ' '.join(r['beh'] for r in rows)}
+        for key in metrics:
+            values = [v for v in (number(r.get(key)) for r in rows) if v is not None]
+            entry[key] = mean(values) if values else None
+            entry[key + '_sd'] = stdev(values) if len(values) > 1 else None
+        table.append(entry)
+    order_fw = {name: i for i, name in enumerate(FRAMEWORKS)}
+    order_model = {name: i for i, name in enumerate(MODELS)}
+    order_ds = {name: i for i, name in enumerate(DATASETS)}
+    table.sort(key=lambda e: (order_ds.get(e['dataset'], 9), e['dataset'], order_model.get(e['model'], 9),
+                              e['model'], order_fw.get(e['framework'], 9), e['framework']))
+    return table
+
+
+def _axes_order(table):
+    datasets = list(dict.fromkeys(e['dataset'] for e in table))
+    models = list(dict.fromkeys(e['model'] for e in table))
+    frameworks = sorted({e['framework'] for e in table},
+                        key=lambda f: ({n: i for i, n in enumerate(FRAMEWORKS)}.get(f, 9), f))
+    return datasets, models, frameworks
+
+
+def grouped_figure(plt, table, title, key, unit, decimals, *, scale=1, note='', datasets=None, percent=False):
+    """Jeden panel na dataset: riadky = frameworky, stĺpce v riadku = modely."""
+    all_datasets, models, frameworks = _axes_order(table)
+    datasets = [d for d in (datasets or all_datasets) if d in all_datasets]
+    index = {(e['dataset'], e['model'], e['framework']): e for e in table}
+    if not any(index.get((d, m, f), {}).get(key) is not None for d in datasets for m in models for f in frameworks):
+        return None
+    height = 0.78 / len(models)
+    fig, axes = plt.subplots(1, len(datasets), figsize=(5.4 * len(datasets), 2.2 + 0.62 * len(frameworks) * len(models) ** 0.5),
+                             squeeze=False, layout='constrained')
+    fig.suptitle(title, fontsize=15, fontweight='bold', x=0.01, ha='left')
+    labels = [FRAMEWORKS.get(f, f) for f in frameworks]
+    labelled = set()
+    for ax, dataset in zip(axes[0], datasets):
+        style_y(ax, labels)
+        ax.set_title(DATASETS.get(dataset, dataset), loc='left', pad=8)
+        ax.set_xlabel(unit)
+        limit = 0
+        for j, model in enumerate(models):
+            for i, framework in enumerate(frameworks):
+                entry = index.get((dataset, model, framework))
+                y = i - 0.39 + height * (j + 0.5)
+                value = entry and entry.get(key)
+                if value is None:
+                    continue
+                value *= scale
+                sd = (entry.get(key + '_sd') or 0) * scale
+                name = MODELS.get(model, model)
+                ax.barh(y, value, height=height * 0.9, color=MODEL_COLORS[j % len(MODEL_COLORS)],
+                        label=None if name in labelled else name)
+                labelled.add(name)
+                upper = value + sd
+                if percent:
+                    low, high = entry['presnost_ci95_dolna'] * scale, entry['presnost_ci95_horna'] * scale
+                    ax.errorbar(value, y, xerr=[[value - low], [high - value]], fmt='none', ecolor='#1d2935',
+                                capsize=2.5, linewidth=0.9)
+                    upper = high
+                elif sd:
+                    ax.errorbar(value, y, xerr=sd, fmt='none', ecolor='#1d2935', capsize=2.5, linewidth=0.9)
+                text = f'{value:.{decimals}f}'.replace('.', ',') + (' %' if percent else '')
+                ax.annotate(text, (upper, y), xytext=(4, 0), textcoords='offset points', va='center', fontsize=8.5)
+                limit = max(limit, upper)
+        if percent:
+            ax.set_xlim(0, 100)
+        else:
+            ax.set_xlim(0, (limit or 1) * 1.22)
+    unique = {}
+    for ax in axes[0]:
+        for handle, name in zip(*ax.get_legend_handles_labels()):
+            unique.setdefault(name, handle)
+    fig.legend(unique.values(), unique.keys(), loc='outside upper right', ncols=len(unique), frameon=False)
+    if note:
+        fig.supxlabel(note, fontsize=9, color='#46556a')
+    return fig
+
+
+def efficiency_figure(plt, table):
+    """Presnosť proti energii na otázku: vľavo hore = lepšie."""
+    datasets, models, frameworks = _axes_order(table)
+    points = [e for e in table if e.get('energia_na_otazku_J') is not None]
+    if not points:
+        return None
+    fig, axes = plt.subplots(1, len(datasets), figsize=(5.6 * len(datasets), 4.6), squeeze=False, layout='constrained')
+    fig.suptitle('Presnosť a energia na otázku', fontsize=15, fontweight='bold')
+    for ax, dataset in zip(axes[0], datasets):
+        ax.set_title(DATASETS.get(dataset, dataset), loc='left', pad=8)
+        ax.set_xlabel('Energia na otázku (J)')
+        ax.set_ylabel(f'{METRIC_NAMES.get(dataset, "presnosť").capitalize()} (%)')
+        ax.grid(color='#dbe2ea', linewidth=0.7)
+        ax.set_axisbelow(True)
+        ax.spines[['top', 'right']].set_visible(False)
+        for e in points:
+            if e['dataset'] != dataset:
+                continue
+            j, i = models.index(e['model']), frameworks.index(e['framework'])
+            ax.scatter(e['energia_na_otazku_J'], 100 * e['presnost_striktna'], s=70, zorder=3,
+                       color=MODEL_COLORS[j % len(MODEL_COLORS)], marker=MARKERS[i % len(MARKERS)],
+                       edgecolor='white', linewidth=0.8)
+        ax.set_xlim(left=0)
+        ax.margins(y=0.15)
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], linestyle='', marker='o', markersize=8, color=MODEL_COLORS[j % len(MODEL_COLORS)],
+                      label=MODELS.get(m, m)) for j, m in enumerate(models)]
+    handles += [Line2D([], [], linestyle='', marker=MARKERS[i % len(MARKERS)], markersize=7, color='#55606e',
+                       label=FRAMEWORKS.get(f, f)) for i, f in enumerate(frameworks)]
+    fig.legend(handles=handles, loc='outside right center', frameon=False)
+    fig.supxlabel('Vľavo hore = presnejšie a s nižšou spotrebou. Energia meraných požiadaviek vrátane nesprávnych '
+                  'odpovedí; štart a warm-up sú mimo.', fontsize=9, color='#46556a')
+    return fig
+
+
+def write_comparison_tables(table, out):
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / 'porovnanie.csv').open('w', newline='', encoding='utf-8') as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(table[0]))
+        writer.writeheader()
+        writer.writerows(table)
+
+    def fmt(value, decimals):
+        return '—' if value is None else f'{value:.{decimals}f}'.replace('.', ',')
+
+    lines = ['| Dataset | Model | Framework | Správne | Presnosť (95 % CI) | Gen. tok/s | TTFT medián s | '
+             's/správnu | J/otázku | J/správnu | GPU nad idle GiB |',
+             '|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+    for e in table:
+        lines.append(' | '.join([
+            '', DATASETS.get(e['dataset'], e['dataset']), MODELS.get(e['model'], e['model']),
+            FRAMEWORKS.get(e['framework'], e['framework']), f"{e['spravne_striktne_prvy_beh']}/{e['pokusy']}",
+            f"{fmt(100 * e['presnost_striktna'], 1)} % ({fmt(100 * e['presnost_ci95_dolna'], 1)}–"
+            f"{fmt(100 * e['presnost_ci95_horna'], 1)})",
+            fmt(e['generovanie_tok_s'], 1), fmt(e['ttft_median_s'], 3), fmt(e['cas_na_spravnu_striktne_s'], 2),
+            fmt(e['energia_na_otazku_J'], 1), fmt(e['energia_na_spravnu_striktne_J'], 1),
+            fmt(e['max_gpu_mem_mb_nad_idle'] and e['max_gpu_mem_mb_nad_idle'] / 1024, 2), '']).strip())
+    (out / 'porovnanie.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def render_comparison(plt, directories, out):
+    groups, platform = load_comparison(directories)
+    table = comparison_table(groups)
+    sources = {e['zdroj_vykonu'] for e in table if e.get('energia_na_spravnu_striktne_J') is not None}
+    if len(sources) > 1:
+        raise ValueError('Zdroje merania energie sa líšia; ich hodnoty nemožno porovnať v jednom grafe.')
+    energy_note = f' Zdroj energie: {next(iter(sources))}.' if sources else ''
+    reps = {e['behov'] for e in table}
+    rep_note = ('Jeden beh na kombináciu.' if reps == {1} else
+                'Priemer behov; úsečky = ±1 výberová SD medzi behmi.')
+    plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 10, 'pdf.fonttype': 42,
+                         'axes.edgecolor': '#bac5d0', 'figure.facecolor': 'white'})
+    n = {e['dataset']: e['pokusy'] for e in table}
+    n_note = ', '.join(f'{DATASETS.get(d, d)} {k} otázok' for d, k in n.items())
+    figures = {
+        '01_presnost': grouped_figure(
+            plt, table, 'Presnosť podľa modelu a frameworku', 'presnost_striktna', 'Správne odpovede (%)', 1,
+            scale=100, percent=True,
+            note=f'{n_note}; rovnaké otázky pre všetky kombinácie. FinQA: striktná presnosť, BookSQL: execution '
+                 'accuracy.\nÚsečky = 95 % Wilsonov interval spoľahlivosti (prvý beh).'),
+        '02_generovanie': grouped_figure(
+            plt, table, 'Rýchlosť generovania', 'generovanie_tok_s', 'tokeny / s', 1,
+            note=f'{rep_note} Odhad z času klienta a počtu tokenov zo servera (po prvom tokene).'),
+        '03_ttft': grouped_figure(
+            plt, table, 'Čas do prvého tokenu (medián)', 'ttft_median_s', 's', 2,
+            note=f'{rep_note} Meraný klientom cez streaming; zahŕňa spracovanie promptu.'),
+        '04_energia_na_spravnu': grouped_figure(
+            plt, table, 'Energia na správnu odpoveď', 'energia_na_spravnu_striktne_J', 'J / správna odpoveď', 0,
+            note=f'{rep_note} Všetky merané požiadavky vrátane nesprávnych.{energy_note}'),
+        '05_cas_na_spravnu': grouped_figure(
+            plt, table, 'Čas na správnu odpoveď', 'cas_na_spravnu_striktne_s', 's / správna odpoveď', 1,
+            note=f'{rep_note} Súčet času požiadaviek / počet správnych odpovedí.'),
+        '06_pamat_gpu': grouped_figure(
+            plt, table, 'Pamäť GPU nad kľudovým stavom', 'max_gpu_mem_mb_nad_idle', 'GiB', 2, scale=1 / 1024,
+            note=f'{rep_note} Maximum pamäte GPU (ioreg, celý systém) počas požiadaviek mínus idle pred štartom.\n'
+                 'Unified memory: orientačná hodnota; LM Studio registruje pre GPU menšiu časť modelu.'),
+        '07_presnost_vs_energia': efficiency_figure(plt, table),
+    }
+    write_comparison_tables(table, out)
+    for filename, fig in figures.items():
+        if fig is None:
+            print(f'Vynechané: {filename} (bez údajov).')
+            continue
+        fig.savefig(out / f'{filename}.pdf')
+        fig.savefig(out / f'{filename}.png', dpi=300)
+        plt.close(fig)
+        print(f'{filename}.pdf / .png')
+    print(f'Tabuľky: porovnanie.csv, porovnanie.md ({len(table)} kombinácií, platforma {platform})')
+
+
+def needs_comparison(directories):
+    if len(directories) > 1:
+        return True
+    rows = read_csv(directories[0], 'suhrn.csv', ('beh', 'framework', 'model'))
+    return (len({model_slug(r) for r in rows}) > 1
+            or any((r.get('dataset') or 'finqa') != 'finqa' for r in rows))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('analyza', type=Path, help='Priečinok CSV výstupov jednej analyzovanej série')
-    parser.add_argument('--out', type=Path, help='Cieľový priečinok (predvolene <analyza>/grafy)')
+    parser.add_argument('analyza', type=Path, nargs='+',
+                        help='Priečinok CSV výstupov analyzovanej série; viac priečinkov = spoločné porovnanie '
+                             'modelov, frameworkov a datasetov')
+    parser.add_argument('--out', type=Path, help='Cieľový priečinok (predvolene <analyza>/grafy, '
+                                                 'pri viacerých sériách analyza_out/porovnanie/grafy)')
     args = parser.parse_args()
     try:
         import matplotlib
@@ -269,9 +545,13 @@ def main():
         import matplotlib.pyplot as plt
     except ImportError:
         parser.error('Chýba Matplotlib. Nainštalujte ho: python3 -m pip install "matplotlib>=3.10"')
-    out = args.out or args.analyza / 'grafy'
     try:
-        render(plt, args.analyza, out)
+        if needs_comparison(args.analyza):
+            out = args.out or Path(__file__).resolve().parent.parent / 'analyza_out' / 'porovnanie' / 'grafy'
+            render_comparison(plt, args.analyza, out)
+        else:
+            out = args.out or args.analyza[0] / 'grafy'
+            render(plt, args.analyza[0], out)
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     print(f'Grafy: {out.resolve()}')

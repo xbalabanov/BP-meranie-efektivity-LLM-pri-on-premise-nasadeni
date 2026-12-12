@@ -36,13 +36,14 @@ Testovacie záznamy bez referenčného SQL adaptér odmietne.
 
 BookSQL obsahuje relatívne dátumy. Povinný `--sql-now YYYY-MM-DD` určuje pevný
 UTC dátum v prompte aj pri vykonávaní referenčného a vygenerovaného SQL.
-Nasledujúci dátum je **príklad**, nie potvrdený dátum pre BookSQL: pred meraním
-vybrať dátum podľa časového rozsahu účtovných záznamov a zmraziť ho pre celú sériu.
-Aktuálny rok môže viesť k mnohým prázdnym/NULL výsledkom a nadhodnotiť presnosť.
+Zvolený dátum je **2023-04-26** = posledný deň transakcií v databáze
+(transakcie 1993-04-26 až 2023-04-26). Kontrola 7. 12. 2026 ukázala, že výber dátumu
+medzi rokmi 2020 a 2023 nemení počet prázdnych/NULL referencií vo vzorke; hlavný
+problém je veľkosť písmen (nižšie). Dátum zmraziť pre všetky série.
 
 ```bash
 .venv/bin/python skripty/compare_frameworks.py --dataset booksql \
-  --sql-now 2024-02-29 --n 10 --validate-only
+  --sql-now 2023-04-26 --n 10 --validate-only
 ```
 
 Kontrola otvorí databázu read-only, načíta schému a vykoná referencie vybraných
@@ -57,15 +58,15 @@ Vo všetkých príkazoch použiť ten istý zvolený referenčný dátum:
 ```bash
 # Kontrola plánu a referenčných SQL, bez inferencie a zápisu.
 .venv/bin/python skripty/spusti_merania.py --dataset booksql \
-  --sql-now 2024-02-29 --mode quick --dry-run
+  --sql-now 2023-04-26 --mode quick --dry-run
 
 # 2 otázky × všetky štyri Mac frameworky × 1 opakovanie.
 .venv/bin/python skripty/spusti_merania.py --dataset booksql \
-  --sql-now 2024-02-29 --mode quick
+  --sql-now 2023-04-26 --mode quick
 
 # 100 otázok, seed 42, pevný sample.json, 4 frameworky × 3 opakovania.
 .venv/bin/python skripty/spusti_merania.py --dataset booksql \
-  --sql-now 2024-02-29 --mode benchmark --n 100
+  --sql-now 2023-04-26 --mode benchmark --n 100
 ```
 
 Na Macu quick aj benchmark používajú energiu, vyžadujú napájanie a môžu vyžiadať
@@ -96,6 +97,43 @@ Bez ORDER BY v referencii sa porovná multiset riadkov. Ak referencia obsahuje
 ORDER BY aj vo vnorenom dotaze, konzervatívne sa vyžaduje poradie celého výsledku.
 Prázdne/NULL výsledky sa vykazujú pre audit; môžu zakryť nesprávny dotaz.
 
+## Normalizácia literálov a filter vzorky (skóre `booksql-execution-1.1`)
+
+Kontrola celého val (7605 otázok, dátum 2023-04-26) ukázala:
+
+| Referenčné SQL | pôvodne | po normalizácii literálov |
+|---|---:|---:|
+| neprázdny výsledok (informatívne) | 1373 (18 %) | 3320 (44 %) |
+| prázdny výsledok | 2694 | 1042 |
+| iba NULL | 2536 | 2224 |
+| chyba (nevyplnené šablóny `[number]`, `""meno""`, limit riadkov) | 1002 | 1019 |
+
+Val obsahuje iba úrovne medium a hard (žiadne easy).
+
+- **Príčina prázdnych výsledkov:** v databáze sú všetky texty malými písmenami
+  (`michael smith`, `invoice`), referencie používajú `"Aaron Allen"`, `'Rental'`.
+  SQLite porovnáva texty citlivo na veľkosť písmen.
+- **Normalizácia:** ak `text_is_lowercase()` overí, že žiadna textová hodnota v DB nemá
+  veľké písmená, textové literály v referencii **aj** vo vygenerovanom SQL sa pred
+  vykonaním zmenia na malé písmená. Literály s `%` sa nemenia (formáty `strftime`,
+  vzory `LIKE`, ktoré sú v SQLite pre ASCII aj tak necitlivé na veľkosť). Skutočne
+  vykonané SQL modelu sa ukladá ako `executed_sql`. Prompt sa nemenil.
+  Pri DB s veľkými písmenami sa nenormalizuje (`literal_normalisation: null`).
+- **Filter vzorky:** použijú sa iba otázky, ktorých (normalizovaná) referencia vráti
+  neprázdny a nie úplne NULL výsledok. Prázdna referencia by uznala aj mnohé nesprávne
+  dotazy. Benchmark: celé val sa zamieša so seedom 42 a vezme sa prvých `n`
+  informatívnych otázok; quick/full: prvých `n` informatívnych v poradí súboru.
+  Počty vynechaných podľa dôvodu sú v `seria.json` (`sample_selection`) a v
+  `run.json` (`dataset.selection`). Explicitná `--sample` s neinformatívnou otázkou
+  sa odmietne ešte pred načítaním modelov.
+- Pre seed 42 a n=100 sa prejde 214 otázok (vynechané 62 iba NULL, 31 prázdnych,
+  21 chýb); vzorka má 57 medium a 43 hard otázok, 18 s ORDER BY.
+- V práci uviesť ako **obmedzenie a odchýlku od oficiálneho vyhodnotenia**: lokálna
+  execution accuracy na filtrovanej podmnožine val, s normalizáciou literálov.
+- Staršie behy so skóre `booksql-execution-1.0` (quick 27. 11. 2026) analýza načíta
+  s upozornením; s novými behmi sa neporovnávajú.
+
+
 SQLite používa read-only pripojenia, authorizer, vypnuté extensions a limity.
 Predvolene 5 s na dotaz, 10 000 výsledkových riadkov, 16 MiB na výsledok a 1 MiB
 na hodnotu. Prekročený limit sa neskóruje na skrátenom výsledku. Úprava:
@@ -107,8 +145,9 @@ snapshot bez WAL súboru. Hash databázy, schéma a SQLite verzia sú v run.json
 Výstupy analýzy: `suhrn.csv`, `audit_odpovedi.csv`, `opakovania.csv`, `kategorie.csv`
 a `suhrn.md`. Stĺpec `presnost_execution` a `metrika=local_execution` označujú
 BookSQL. Historické stĺpce striktne/normalizované obsahujú pre BookSQL rovnaké
-execution skóre pre kompatibilitu. Datasety nepoolovať. `grafy.py` zostáva určený
-pre FinQA a BookSQL odmietne, aby nevytvoril nesprávne označené grafy.
+execution skóre pre kompatibilitu. Datasety nepoolovať. `grafy.py` s jednou sériou kreslí len FinQA. Pri viacerých
+sériách (`grafy.py <analyza_A> <analyza_B> ...`) vytvorí spoločné porovnanie, kde má
+FinQA aj BookSQL vlastný panel s vlastnou metrikou (striktná presnosť / execution accuracy).
 
 ## Overenie implementácie
 
