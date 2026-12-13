@@ -30,6 +30,17 @@ class AgreementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'párové'):
             zhoda.compare({'q1': row('a', True)}, {'q2': row('a', True)})
 
+    def test_matrix_counts_all_pairs_and_labels_repetitions(self):
+        runs = {'2026-12-12_1_pc_llama.cpp_m_q_cot_r1': {'q1': row('a', True), 'q2': row('b', False)},
+                '2026-12-12_1_pc_llama.cpp_m_q_cot_r2': {'q1': row('a', True), 'q2': row('c', True)},
+                '2026-12-12_1_pc_ollama_m_q_cot_r1': {'q1': row('x', False), 'q2': row('c', True)}}
+        names, counts = zhoda.matrix(runs)
+        self.assertEqual([zhoda.short_label(n) for n in names], ['llama.cpp r1', 'llama.cpp r2', 'ollama r1'])
+        self.assertEqual(counts[names[0], names[0]], 2)
+        self.assertEqual(counts[names[0], names[1]], 1)
+        self.assertEqual(counts[names[1], names[2]], 1)
+        self.assertEqual(counts[names[0], names[2]], 0)
+
 
 if __name__ == '__main__':
     unittest.main()

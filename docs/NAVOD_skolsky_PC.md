@@ -218,7 +218,8 @@ cd ~/BP
 .venv/bin/python skripty/spusti_merania.py --mode quick --config config/frameworks_linux.json --frameworks llama.cpp,ollama,vllm
 ```
 
-Na Linuxe je predvolená konfigurácia `frameworks_pc.json` → **vždy pridávať
+Pred spustením musí bežať Ollama (`~/bp_ollama.sh` v inom okne tmuxu).
+Na Linuxe je predvolená konfigurácia `frameworks_pc.json` (od 12. 12. vymazaná) → **vždy pridávať
 `--config config/frameworks_linux.json`** a pri vLLM aj `--frameworks llama.cpp,ollama,vllm`
 (predvolene sa na Linuxe merajú len llama.cpp a Ollama). Skontrolovať:
 
@@ -242,12 +243,18 @@ Výstup pošli sem, skontrolujem ho.
 
 ```bash
 .venv/bin/python skripty/spusti_merania.py --mode benchmark --config config/frameworks_linux.json \
-  --frameworks llama.cpp,ollama,vllm --sample vysledky/seria_2026-11-10_005425_2ffc40/sample.json
+  --frameworks llama.cpp,ollama,vllm --sample data/vzorky/finqa_200.json --reps 2
 ```
 
-100 otázok × 3 frameworky × 3 opakovania = 900 požiadaviek, pri ~2 s na otázku
-približne 1 hodina (vLLM má dlhší štart). Rovnaký súbor `sample.json` zaručí presne tie isté otázky ako
-na Macu. Existujúca Ollama séria z 27. 11. ostáva ako samostatný doplnkový beh.
+**Pravidlo (12. 12. 2026): každý test aspoň 2 opakovania; ak sa výsledky opakovaní líšia, doplniť 3.**
+
+Rovnaké nastavenie ako porovnanie na Macu (`analyza_out/porovnanie_mac_200`): pevná vzorka
+**200 otázok** `data/vzorky/finqa_200.json` (prvých 100 = pôvodná vzorka), **2 opakovania**
+(séria `seria_2026-12-12_155336_c3327f` mala len 1 → zopakovať s `--reps 2`).
+`--n 100` v pláne launchera sa pri `--sample` ignoruje – meria sa celá vzorka.
+200 otázok × 3 frameworky × 2 opakovania = 1 200 požiadaviek, pri ~2 s na otázku zhruba 1–1,5 h
+vrátane štartov. Existujúca Ollama séria z 27. 11. (snap 0.40.2, 100 otázok × 3) ostáva
+ako samostatný doplnkový beh.
 Ak sa meranie preruší: `--resume vysledky/seria_<nova>` (nie nové spustenie).
 
 ## Krok 6 – odoslať výsledky

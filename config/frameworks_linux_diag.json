@@ -1,0 +1,77 @@
+{
+  "_poznamka": "DIAGNOSTIKA 12.12.: prečo sa odpovede Ollamy na PC líšia od llama.cpp (45/200 zhodných, na Macu 195–199/200). Ollama 0.40.4 spúšťa vlastný llama-server s -np 1 -b 1024 -ub 1024 --flash-attn auto. Varianty llama.cpp menia po jednom tieto parametre; ostatné je zhodné s frameworks_linux.json. Nie je to konfigurácia pre hlavné merania.",
+  "platform": "rtx4090-gpu0",
+  "context": 16384,
+  "frameworks": [
+    {
+      "name": "llama.cpp",
+      "enabled": true,
+      "api": "openai",
+      "backend": "CUDA",
+      "base_url": "http://localhost:8080/v1",
+      "model": "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "model_slug": "gemma4-e4b",
+      "quant": "Q4_K_M",
+      "start_cmd": "env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99",
+      "stop_cmd": null,
+      "version_cmd": "llama-server --version",
+      "process_names": [
+        "llama-server"
+      ],
+      "extra_body": {}
+    },
+    {
+      "name": "llama.cpp-np1",
+      "enabled": true,
+      "api": "openai",
+      "backend": "CUDA",
+      "base_url": "http://localhost:8080/v1",
+      "model": "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "model_slug": "gemma4-e4b",
+      "quant": "Q4_K_M",
+      "start_cmd": "env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99 -np 1",
+      "stop_cmd": null,
+      "version_cmd": "llama-server --version",
+      "process_names": [
+        "llama-server"
+      ],
+      "extra_body": {},
+      "_poznamka": "Ako llama.cpp, ale 1 slot (ako Ollama)."
+    },
+    {
+      "name": "llama.cpp-ollama",
+      "enabled": true,
+      "api": "openai",
+      "backend": "CUDA",
+      "base_url": "http://localhost:8080/v1",
+      "model": "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "model_slug": "gemma4-e4b",
+      "quant": "Q4_K_M",
+      "start_cmd": "env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99 -np 1 -b 1024 -ub 1024",
+      "stop_cmd": null,
+      "version_cmd": "llama-server --version",
+      "process_names": [
+        "llama-server"
+      ],
+      "extra_body": {},
+      "_poznamka": "Ako llama.cpp, ale parametre dávky a slotov ako Ollama 0.40.4."
+    },
+    {
+      "name": "ollama",
+      "enabled": true,
+      "api": "ollama",
+      "backend": "CUDA",
+      "base_url": "http://127.0.0.1:11435",
+      "model": "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "model_slug": "gemma4-e4b",
+      "quant": "Q4_K_M",
+      "start_cmd": null,
+      "stop_cmd": "env OLLAMA_HOST=127.0.0.1:11435 ollama stop hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "version_cmd": "ollama --version",
+      "process_names": [
+        "ollama"
+      ],
+      "extra_body": {}
+    }
+  ]
+}
