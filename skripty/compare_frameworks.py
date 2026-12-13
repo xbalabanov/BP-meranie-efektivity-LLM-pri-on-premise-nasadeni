@@ -27,8 +27,8 @@ Iba štandardná knižnica; voliteľne psutil (pamäť, CPU) a pynvml (NVIDIA).
 import argparse, csv, datetime, hashlib, json, os, platform, re, shlex, signal, socket
 import math, random, subprocess, sys, threading, time
 import urllib.request, urllib.error, urllib.parse
-from finqa_scoring import evaluate, SCORING_VERSION
-import booksql
+from datasety.finqa import evaluate, SCORING_VERSION
+from datasety import booksql
 
 # Koreň repozitára – cesty fungujú bez ohľadu na to, odkiaľ sa skript spustí.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -928,8 +928,8 @@ def platform_slug(info):
 
 def script_version():
     v = {"sha256": file_sha256(os.path.abspath(__file__)), "git_commit": None, "git_dirty": None}
-    v["scoring_sha256"] = file_sha256(os.path.join(ROOT, "skripty", "finqa_scoring.py"))
-    v["booksql_sha256"] = file_sha256(os.path.join(ROOT, "skripty", "booksql.py"))
+    v["scoring_sha256"] = file_sha256(os.path.join(ROOT, "skripty", "datasety", "finqa.py"))
+    v["booksql_sha256"] = file_sha256(os.path.join(ROOT, "skripty", "datasety", "booksql.py"))
     q = shlex.quote(ROOT)
     commit = sh(f"git -C {q} rev-parse HEAD")
     if commit:

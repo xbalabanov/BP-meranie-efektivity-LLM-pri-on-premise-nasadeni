@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'skripty'))
-import booksql
+from datasety import booksql
 import compare_frameworks as runner
 import spusti_merania as launch
 import analyza

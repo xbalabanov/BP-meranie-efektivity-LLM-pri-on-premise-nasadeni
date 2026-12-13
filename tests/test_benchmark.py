@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'skripty'))
 import analyza
 import compare_frameworks as runner
-from finqa_scoring import evaluate, parse_answer, numeric_match
+from datasety.finqa import evaluate, parse_answer, numeric_match
 
 
 class ScoringTests(unittest.TestCase):

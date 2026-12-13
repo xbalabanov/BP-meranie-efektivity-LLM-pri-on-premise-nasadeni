@@ -9,8 +9,8 @@ import math
 from pathlib import Path
 import statistics
 
-from finqa_scoring import evaluate, SCORING_VERSION
-import booksql
+from datasety.finqa import evaluate, SCORING_VERSION
+from datasety import booksql
 
 ROOT = Path(__file__).resolve().parent.parent
 

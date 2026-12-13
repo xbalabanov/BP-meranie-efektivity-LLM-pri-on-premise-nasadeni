@@ -101,4 +101,4 @@ Audit existujúceho pilotu: [docs/archiv/AUDIT_pilot_2026-10-15.md](docs/archiv/
 Pre merania použiť `--quiet`; `--no-monitor` je kontrolný variant bez senzorov.
 Na Macu sa ioreg predvolene číta raz za sekundu, ostatné senzory každých 0.2 s.
 `archiv/finqa_test.py` zostáva starým samostatným pilotným nástrojom s pôvodným skórovaním;
-novú metodiku používa `compare_frameworks.py` spolu s `finqa_scoring.py`.
+novú metodiku používa `compare_frameworks.py` spolu s `skripty/datasety/finqa.py`.
