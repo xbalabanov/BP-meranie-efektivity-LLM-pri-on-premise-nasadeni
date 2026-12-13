@@ -488,6 +488,30 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(meta['settings']['idle_baseline_s'], .05)
 
 
+class GroupKeyTests(unittest.TestCase):
+    def meta(self, **version):
+        return {'platform': {'chip': 'x', 'battery_pct': 50}, 'framework': {'name': 'llama.cpp'},
+                'model': {'sha256': 'm'}, 'dataset': {'sha256': 'd'}, 'script_version': version,
+                'settings': {'rep': 1, 'temperature': 0}}
+
+    def test_commit_alone_does_not_split_repetitions(self):
+        a = self.meta(code_sha256='kod', git_commit='aaa', git_dirty=False)
+        b = self.meta(code_sha256='kod', git_commit='bbb', git_dirty=True)
+        b['settings']['rep'] = 2
+        self.assertEqual(analyza.group_key(a), analyza.group_key(b))
+
+    def test_code_change_splits_repetitions(self):
+        self.assertNotEqual(analyza.group_key(self.meta(code_sha256='kod1')),
+                            analyza.group_key(self.meta(code_sha256='kod2')))
+
+    def test_old_runs_pair_by_script_hashes(self):
+        old = dict(sha256='s', scoring_sha256='f', booksql_sha256='b')
+        self.assertEqual(analyza.group_key(self.meta(**old, git_commit='aaa')),
+                         analyza.group_key(self.meta(**old, git_commit='bbb')))
+        self.assertNotEqual(analyza.group_key(self.meta(**old)),
+                            analyza.group_key(self.meta(**{**old, 'scoring_sha256': 'iny'})))
+
+
 class ScriptVersionTests(unittest.TestCase):
     def test_hashes_all_measured_code(self):
         v = metadata.script_version()

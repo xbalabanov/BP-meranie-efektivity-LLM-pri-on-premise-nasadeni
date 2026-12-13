@@ -380,9 +380,23 @@ def analyse_run(path):
     return meta, summary, details, eligible
 
 
+def code_version(version):
+    """Verzia kódu na párovanie opakovaní: hash meraného kódu, nie git commit.
+
+    Commit dokumentácie či výsledkov kód nemení, preto opakovania nerozdelí. Zmeny konfigurácie
+    zachytávajú polia framework a settings. Staršie behy (bez code_sha256) sa párujú podľa
+    hashov compare_frameworks.py, finqa.py a booksql.py.
+    """
+    version = version or {}
+    if version.get('code_sha256'):
+        return {'code_sha256': version['code_sha256']}
+    return {k: version.get(k) for k in ('sha256', 'scoring_sha256', 'booksql_sha256')}
+
+
 def group_key(meta):
     settings = {k: v for k, v in meta.get('settings', {}).items() if k not in ('rep', 'reps', 'framework_order')}
-    fields = {k: meta.get(k) for k in ('platform', 'framework', 'model', 'script_version', 'dataset')}
+    fields = {k: meta.get(k) for k in ('platform', 'framework', 'model', 'dataset')}
+    fields['script_version'] = code_version(meta.get('script_version'))
     # Battery percentage is a snapshot; power source remains part of the key.
     fields['platform'] = {k: v for k, v in (fields['platform'] or {}).items() if k != 'battery_pct'}
     fields['settings'] = settings
