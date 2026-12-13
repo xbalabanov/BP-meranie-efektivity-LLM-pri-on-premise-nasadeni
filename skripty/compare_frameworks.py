@@ -41,7 +41,7 @@ DEFAULT_CONFIG = {
     "_poznamka": "Pre férové porovnanie použi vo všetkých GGUF frameworkoch ten istý súbor. "
                  "enabled=false framework preskočí. Ak start_cmd chýba, skript počká, "
                  "kým server spustíš ručne. extra_body sa pridá do každej požiadavky. "
-                 "platform=null -> zistí sa automaticky (napr. m5, rtx5080). "
+                 "platform=null -> zistí sa automaticky (napr. m5, rtx4090). "
                  "model_slug a quant tvoria názov priečinka behu; model_file je voliteľná "
                  "cesta ku GGUF (llama.cpp ju inak zistí cez /props).",
     "platform": None,
@@ -1294,7 +1294,7 @@ def keep_sudo_alive(stop):
 
 
 def default_config_path():
-    name = "frameworks_mac.json" if sys.platform == "darwin" else "frameworks_pc.json"
+    name = "frameworks_mac.json" if sys.platform == "darwin" else "frameworks_linux.json"
     return os.path.join(ROOT, "config", name)
 
 
@@ -1303,7 +1303,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--init", action="store_true", help="vytvoriť konfiguráciu (--config) a skončiť")
     ap.add_argument("--config", default=default_config_path(),
-                    help="predvolene config/frameworks_mac.json na Macu, inak frameworks_pc.json")
+                    help="predvolene config/frameworks_mac.json na Macu, inak frameworks_linux.json")
     ap.add_argument('--dataset', choices=['finqa', 'booksql'], default='finqa')
     ap.add_argument("--data", default=None)
     ap.add_argument('--database', default=os.path.join(ROOT, 'data/booksql/raw/BookSQL/accounting.sqlite'))
