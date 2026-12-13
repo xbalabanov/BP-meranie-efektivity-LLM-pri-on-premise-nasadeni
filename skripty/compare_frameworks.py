@@ -26,9 +26,21 @@ Iba štandardná knižnica; voliteľne psutil (pamäť, CPU) a pynvml (NVIDIA).
 """
 
 import argparse, csv, json, os, platform, re, shlex, signal, socket
-import math, random, subprocess, sys, threading, time
+import math, subprocess, sys, threading, time
 import urllib.request, urllib.error, urllib.parse
-from datasety.finqa import evaluate, SCORING_VERSION
+from datasety.finqa import (
+    evaluate,
+    SCORING_VERSION,
+    PROMPTS,
+    build_prompt,
+    question_category,
+)
+from datasety.nacitanie import (
+    dataset_info,
+    load_dataset,
+    select_booksql,
+    prepare_booksql,
+)
 from datasety import booksql
 from meranie.pomocne import (
     ROOT,
@@ -45,68 +57,6 @@ from meranie.pomocne import (
     rnd,
 )
 from meranie.konfiguracia import DEFAULT_CONFIG, default_config_path
-
-PROMPTS = {
-    "answer": (
-        "You are a financial analyst. Answer the question using the report excerpt "
-        "and the table. Reply with ONLY the final answer: a single number "
-        "(no units, no % sign, no explanation), or 'yes'/'no' if asked. "
-        "Express percentages and percentage-point differences as decimal ratios "
-        "(for example, 14.46% as 0.1446)."
-    ),
-    "cot": (
-        "You are a financial analyst. Answer the question using the report excerpt "
-        "and the table. Briefly show the calculation step by step. On the last line "
-        "write exactly 'Final answer: X' where X is a single number (no units, "
-        "no % sign) or 'yes'/'no'. Express percentages and percentage-point "
-        "differences as decimal ratios (for example, 14.46% as 0.1446)."
-    ),
-}
-
-
-# ======================================================================
-# FinQA: prompt a vyhodnotenie (rovnaké ako vo finqa_test.py)
-# ======================================================================
-def format_table(table):
-    return "\n".join(" | ".join(str(c) for c in row) for row in table)
-
-
-def build_prompt(item):
-    pre = " ".join(item.get("pre_text", []))
-    post = " ".join(item.get("post_text", []))
-    return (
-        f"Report text (before table):\n{pre}\n\n"
-        f"Table:\n{format_table(item.get('table', []))}\n\n"
-        f"Report text (after table):\n{post}\n\n"
-        f"Question: {item['qa']['question']}\nAnswer:"
-    )
-
-
-OP_CATEGORY = {
-    "divide": "ratio",
-    "subtract": "difference",
-    "add": "sum",
-    "multiply": "product",
-    "greater": "comparison",
-}
-
-
-def question_category(item):
-    """Kategória otázky z programu riešenia FinQA (qa.program), napr.
-    'subtract(153.7, 139.9), divide(#0, 139.9)' -> ratio, 2 kroky.
-    category = typ poslednej operácie, steps = počet operácií,
-    evidence = odkiaľ sú čísla (table / text / table+text podľa qa.gold_inds).
-    analyza.py to vie prepočítať z datasetu podľa question_id."""
-    ops = re.findall(r"([a-z_]+)\(", item["qa"].get("program", ""))
-    last = ops[-1] if ops else None
-    if last is None:
-        cat = "unknown"
-    elif last.startswith("table_"):
-        cat = "table_agg"
-    else:
-        cat = OP_CATEGORY.get(last, "other")
-    kinds = sorted({k.split("_")[0] for k in (item["qa"].get("gold_inds") or {})})
-    return {"category": cat, "steps": len(ops), "evidence": "+".join(kinds) or None}
 
 
 # ======================================================================
@@ -1117,50 +1067,6 @@ def model_already_loaded(fw):
     if fw.get("start_mode") == "oneshot":
         return None  # HTTP služba môže bežať bez načítaného modelu (LM Studio).
     return is_up(fw)
-
-
-def dataset_info(path, data, warm_item):
-    return {
-        "name": "finqa",
-        "split": os.path.splitext(os.path.basename(path))[0],
-        "file": os.path.relpath(os.path.abspath(path), ROOT),
-        "sha256": file_sha256(path),
-        "n": len(data),
-        "question_ids": [d.get("id") for d in data],
-        "warmup_question_id": warm_item.get("id") if warm_item else None,
-    }
-
-
-def load_dataset(args):
-    if getattr(args, "dataset", "finqa") == "booksql":
-        return booksql.load_data(args.data)
-    with open(args.data) as stream:
-        return json.load(stream)
-
-
-def select_booksql(args, data, seed=None):
-    """First args.n informative BookSQL questions: in file order, or after a seeded
-    shuffle of the whole file (benchmark). Returns (items, skipped counts by reason)."""
-    if not args.sql_now:
-        raise ValueError(
-            "BookSQL vyžaduje --sql-now YYYY-MM-DD pre opakovateľné relatívne dátumy."
-        )
-    order = random.Random(seed).sample(data, len(data)) if seed is not None else data
-    return booksql.select_informative(
-        args.database, order, args.n, args.sql_now, args.sql_timeout, args.sql_max_rows
-    )
-
-
-def prepare_booksql(args, data):
-    if getattr(args, "dataset", "finqa") != "booksql":
-        return None
-    if not args.sql_now:
-        raise ValueError(
-            "BookSQL vyžaduje --sql-now YYYY-MM-DD pre opakovateľné relatívne dátumy."
-        )
-    return booksql.Task(
-        args.database, data, args.sql_now, args.sql_timeout, args.sql_max_rows
-    )
 
 
 # ======================================================================
