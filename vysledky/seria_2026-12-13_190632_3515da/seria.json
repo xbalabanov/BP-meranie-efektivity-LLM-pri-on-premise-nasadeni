@@ -1,0 +1,83 @@
+{
+  "series_id": "seria_2026-12-13_190632_3515da",
+  "started_at": "2026-12-13T19:06:32+01:00",
+  "status": "completed",
+  "mode": "benchmark",
+  "sample_seed": null,
+  "steps": [
+    {
+      "name": "benchmark",
+      "block": "pilot",
+      "variant": null,
+      "command": [
+        "/home/mbalabanov/BP/.venv/bin/python",
+        "/home/mbalabanov/BP/skripty/compare_frameworks.py",
+        "--config",
+        "/home/mbalabanov/BP/vysledky/seria_2026-12-13_190632_3515da/config.json",
+        "--data",
+        "/home/mbalabanov/BP/data/booksql/raw/BookSQL/val.json",
+        "--n",
+        "100",
+        "--outdir",
+        "/home/mbalabanov/BP/vysledky/seria_2026-12-13_190632_3515da/behy",
+        "--dataset",
+        "booksql",
+        "--database",
+        "/home/mbalabanov/BP/data/booksql/raw/BookSQL/accounting.sqlite",
+        "--sql-now",
+        "2023-04-26",
+        "--sql-timeout",
+        "5.0",
+        "--sql-max-rows",
+        "10000",
+        "--quiet",
+        "--max_tokens",
+        "2048",
+        "--sample",
+        "/home/mbalabanov/BP/data/vzorky/booksql_200.json",
+        "--only",
+        "llama.cpp,ollama,vllm",
+        "--reps",
+        "2",
+        "--note",
+        "standardny benchmark"
+      ],
+      "expected_runs": 6,
+      "status": "completed",
+      "runs": [
+        "2026-12-13_190648_rtx4090-gpu0_llama.cpp_gemma4-e4b_Q4_K_M_sql_r1",
+        "2026-12-13_190957_rtx4090-gpu0_ollama_gemma4-e4b_Q4_K_M_sql_r1",
+        "2026-12-13_191258_rtx4090-gpu0_vllm_gemma4-e4b_BF16_sql_r1",
+        "2026-12-13_191841_rtx4090-gpu0_ollama_gemma4-e4b_Q4_K_M_sql_r2",
+        "2026-12-13_192143_rtx4090-gpu0_vllm_gemma4-e4b_BF16_sql_r2",
+        "2026-12-13_192725_rtx4090-gpu0_llama.cpp_gemma4-e4b_Q4_K_M_sql_r2"
+      ],
+      "started_at": "2026-12-13T19:06:32+01:00",
+      "returncode": 0,
+      "finished_at": "2026-12-13T19:30:35+01:00",
+      "problems": []
+    }
+  ],
+  "analysis_dir": "/home/mbalabanov/BP/analyza_out/seria_2026-12-13_190632_3515da",
+  "analysis_status": "completed",
+  "dataset": {
+    "name": "booksql",
+    "sha256": "85cf223e390f3f769d94fcaeac775ab978f7a1af0436db563a46b6f1b1783682",
+    "database": {
+      "file": "/home/mbalabanov/BP/data/booksql/raw/BookSQL/accounting.sqlite",
+      "sha256": "89f890e3d55db08fe7f32fcfead6f56e22a3ab2615f9fc382f30e29ce9b94763",
+      "schema": "CREATE TABLE chart_of_accounts(\n                    id INTEGER ,\n                    businessID INTEGER NOT NULL,\n                    Account_name TEXT NOT NULL,\n                    Account_type TEXT NOT NULL,\n                    PRIMARY KEY(id,businessID,Account_name)\n                    );\n\nCREATE TABLE customers(\n                    id INTEGER ,\n                    businessID INTEGER NOT NULL,\n                    customer_name TEXT NOT NULL,\n                    customer_full_name TEXT ,\n                    Billing_address TEXT ,\n                    Billing_city TEXT ,\n                    Billing_state TEXT,\n                    Billing_ZIP_code INTEGER,\n                    Shipping_address TEXT ,\n                    Shipping_city TEXT ,\n                    Shipping_state TEXT ,\n                    Shipping_ZIP_code INTEGER,\n                    Balance DOUBLE ,\n                    PRIMARY KEY(id,businessID,Customer_name)\n                    );\n\nCREATE TABLE employees(\n                    id INTEGER  ,\n                    businessID TEXT NOT NULL,\n                    Employee_name TEXT NOT NULL,\n                    Employee_ID TEXT,\n                    Hire_date DATE,\n                    Billing_rate DOUBLE,\n                    Deleted TEXT,\n                    PRIMARY KEY(id,businessID,Employee_name)\n                    );\n\nCREATE TABLE master_txn_table(\n                    id INTEGER ,\n                    businessID INTEGER NOT NULL ,\n                    Transaction_ID INTEGER NOT NULL,\n                    Transaction_DATE DATE NOT NULL,\n                    Transaction_TYPE TEXT NOT NULL,\n                    Amount DOUBLE NOT NULL,\n                    CreatedDATE DATE NOT NULL,\n                    CreatedUSER TEXT NOT NULL,\n                    Account TEXT NOT NULL,\n                    AR_paid TEXT,\n                    AP_paid TEXT,\n                    Due_DATE DATE,\n                    Open_balance DOUBLE,\n                    Customers TEXT,\n                    Vendor TEXT,\n                    Product_Service TEXT,\n                    Quantity INTEGER,\n                    Rate DOUBLE,\n                    Credit DOUBLE,\n                    Debit DOUBLE,\n                    payment_method TEXT,\n                    Misc TEXT,\n                    \n                    FOREIGN KEY(businessID,Account) REFERENCES chart_of_accounts(businessID,Account_name),\n                    FOREIGN KEY(businessID,Customers) REFERENCES customers(businessID,customer_name),\n                    FOREIGN KEY(businessID,Vendor) REFERENCES vendors(businessID,Vendor_name),\n                    FOREIGN KEY(businessID,Product_Service) REFERENCES products(businessID,Product_Service),\n                    FOREIGN KEY(businessID) REFERENCES employees(businessID),\n                    FOREIGN KEY(businessID,payment_method) REFERENCES payment_method(businessID,payment_method)\n                    \n                    );\n\nCREATE TABLE payment_method(\n                    id INTEGER ,\n                    businessID TEXT NOT NULL,\n                    Payment_method TEXT ,\n                    Credit_card TEXT,\n                    PRIMARY KEY(id,businessID,Payment_method)\n                    );\n\nCREATE TABLE products(\n                    id INTEGER  ,\n                    businessID TEXT NOT NULL,\n                    Product_Service TEXT NOT NULL,\n                    Product_Service_type TEXT,\n                    PRIMARY KEY(id,businessID,Product_Service)\n                    );\n\nCREATE TABLE vendors(\n                    id INTEGER  ,\n                    businessID TEXT NOT NULL,\n                    Vendor_name TEXT NOT NULL,\n                    Billing_address TEXT,\n                    Billing_city TEXT,\n                    Billing_state TEXT,\n                    Billing_ZIP_code INTEGER,\n                    Balance DOUBLE,\n                    PRIMARY KEY(id,businessID,Vendor_name)\n                   \n                    );",
+      "reference_date": "2023-04-26",
+      "timeout_s": 5.0,
+      "max_rows": 10000,
+      "sqlite_version": "3.45.1",
+      "metric": "local_execution",
+      "comparison": "exact_values_bag_or_ordered",
+      "evaluation_scope": "after_model_unload",
+      "text_values_lowercase": true,
+      "literal_normalisation": "lowercase_string_literals_without_percent",
+      "sample_filter": "reference_non_empty_not_all_null"
+    }
+  },
+  "finished_at": "2026-12-13T19:30:35+01:00"
+}
