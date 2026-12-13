@@ -1,104 +1,82 @@
-# BP – benchmark LLM frameworkov na FinQA
+# BP – meranie efektivity LLM pri on-premise nasadení
 
 Testovacie skripty k bakalárskej práci *Analýza efektivity veľkých jazykových modelov pri on-premise nasadení*.
-Repozitár synchronizuje testy medzi MacBookom (M5) a školským PC (RTX 5080).
+Ten istý test (FinQA alebo BookSQL) sa spustí postupne na viacerých inferenčných frameworkoch a meria sa
+čas, energia, pamäť a presnosť. Repozitár synchronizuje testy medzi MacBookom a školským serverom.
 
-BookSQL (text-to-SQL): adaptér, lokálne SQLite execution skóre a spoločný launcher
-sú implementované. [Stiahnutie, validácia a spustenie](docs/BOOKSQL.md).
-Reálne BookSQL dáta a modelové behy zatiaľ neboli overené.
+| | MacBook Pro | Školský server `csi-compute-1` |
+|---|---|---|
+| Hardvér | Apple M5, 16 GB unified memory | NVIDIA RTX 4090 24 GB (meria sa GPU 0), Threadripper PRO 7965WX |
+| Frameworky | llama.cpp, Ollama, LM Studio, MLX-LM | llama.cpp, Ollama (port 11435), vLLM |
+| Energia | `powermetrics` (CPU+GPU+ANE, sudo) | NVML (len GPU) |
+| Konfigurácia | `config/frameworks_mac.json` | `config/frameworks_linux.json` |
 
-**Stav 10. 11. 2026:** dokončený benchmark 100 otázok × 4 frameworky × 3 opakovania
-za 2 h 57 min, vrátane merania energie. Aktuálne výsledky, obmedzenia a ďalší postup:
-[handoff dokončeného benchmarku](docs/archiv/HANDOFF_2026-11-10_benchmark.md).
+Konfigurácia sa vyberie automaticky podľa OS. Prehľad uložených sérií (finálne, piloty, diagnostika):
+[vysledky/PREHLAD.md](vysledky/PREHLAD.md).
+
+## Štruktúra
 
 ```
-skripty/        spusti_merania.py (séria meraní), compare_frameworks.py (jeden beh), analyza.py, grafy.py
-config/         frameworks_mac.json (Mac) a frameworks_linux.json (školský PC) – vyberie sa automaticky;
-                diagnostika/ = jednorazové diagnostické konfigurácie
-data/finqa/     FinQA dataset (MIT, github.com/czyssrs/FinQA) – netreba nič sťahovať
-docs/           návody a metodika merania; archiv/ = staré handoffy a audit pilotu
-vysledky/       série meraní: run.json, requests.jsonl, monitor.csv, server.log (jeden priečinok = jeden beh)
-archiv/         finqa_test.py (starý pilotný nástroj) a stare_vysledky/ (pilot zo septembra)
+skripty/
+  spusti_merania.py     séria meraní: quick / benchmark / full, kontrola prostredia, analýza na konci
+  compare_frameworks.py jeden beh = framework × opakovanie (run_one, main)
+  meranie/              pomocne, konfiguracia, klienti (OpenAI/Ollama streaming), monitor (senzory),
+                        servery (štart, zastavenie, overené uvoľnenie), metadata (run.json)
+  datasety/             finqa (prompt, skórovanie), booksql (SQL vykonanie, skórovanie), nacitanie (vzorky)
+  analyza.py            súhrn, audit odpovedí, opakovania, kategórie (len z uložených dát)
+  grafy.py              grafy jednej série alebo porovnanie viacerých
+  zhoda_odpovedi.py     zhoda odpovedí dvoch behov + McNemar; --matica pre všetky dvojice
+  rozsir_vzorku.py      pevné vzorky v data/vzorky/
+  monitor_profile.py    réžia monitoringu bez modelu
+config/                 frameworks_mac.json, frameworks_mac_qwen.json, frameworks_linux.json;
+                        diagnostika/ = jednorazové diagnostické konfigurácie
+data/finqa/             FinQA (MIT, github.com/czyssrs/FinQA) – v gite
+data/booksql/           BookSQL – sťahuje sa zvlášť, viď docs/BOOKSQL.md
+data/vzorky/            pevné vzorky otázok (finqa_200, booksql_200, …)
+vysledky/               série meraní; jeden priečinok behu = run.json, requests.jsonl, monitor.csv, server.log
+analyza_out/            výstupy analýzy podľa sérií (pregenerovateľné)
+docs/                   návody a metodika; archiv/ = staré handoffy a audit pilotu
+archiv/                 finqa_test.py (starý pilotný nástroj) a stare_vysledky/ (pilot zo septembra)
+tests/                  unittest, bez skutočných modelov (podvrhnuté servery)
 ```
 
-## Postup na každom stroji
+Skripty používajú len štandardnú knižnicu Pythonu; voliteľne `psutil`, `pynvml` (NVIDIA) a `matplotlib` (grafy).
+
+## Postup
 
 ```bash
 git pull
-python3 skripty/compare_frameworks.py --n 10 --only ollama     # 3 opakovania, každé vlastný priečinok
-git add vysledky && git commit -m "beh: <platforma> <framework>" && git push
+python3 skripty/spusti_merania.py --mode quick --reps 2        # 2 otázky na framework, funkčná kontrola
+python3 skripty/spusti_merania.py --mode benchmark --reps 2 --sample data/vzorky/finqa_200.json
+git add vysledky analyza_out && git commit -m "beh: <platforma> <dataset>" && git push
 ```
 
-Skripty používajú len štandardnú knižnicu Pythonu; voliteľne `psutil`, `pynvml` (NVIDIA), `matplotlib`.
+- Každý test aspoň 2 opakovania; ak sa výsledky opakovaní líšia, 3.
+- BookSQL: `--dataset booksql --sample data/vzorky/booksql_200.json --sql-now 2023-04-26` (príprava dát v
+  [docs/BOOKSQL.md](docs/BOOKSQL.md)).
+- Iný model alebo podmnožina frameworkov: `--config config/frameworks_mac_qwen.json`, `--frameworks llama.cpp,ollama`.
+- `--dry-run` len vypíše plán; `--verbose` vypisuje každú otázku; `--resume vysledky/seria_<…>` dokončí prerušenú sériu.
+- Na Macu treba napájanie a otvorené veko (spúšťač zabráni uspatiu), energia si vypýta sudo.
+  Na serveri pred meraním spustiť Ollamu na porte 11435 pripnutú na GPU 0 ([docs/NAVOD_skolsky_PC.md](docs/NAVOD_skolsky_PC.md)).
 
-## Analýza a kontrola merania (7. 11. 2026)
+Frameworky bežia **postupne**: každý beh spustí vlastný server (studený štart), urobí warm-up mimo vzorky,
+odmeria otázky a server zastaví. Ďalší framework začne až po overení, že model je z pamäte uvoľnený;
+inak sa séria zastaví. Už bežiaci samostatný llama.cpp/MLX server treba pred meraním ukončiť.
 
-Bežné meranie (pridané 9. 11.):
+## Analýza
 
 ```bash
-python3 skripty/spusti_merania.py --mode quick
-python3 skripty/spusti_merania.py --mode benchmark
+python3 skripty/analyza.py --input vysledky/seria_<…>/behy --out analyza_out/seria_<…>
+python3 skripty/grafy.py analyza_out/seria_<…>                       # grafy jednej série
+python3 skripty/grafy.py analyza_out/<A> analyza_out/<B> --out <cieľ>  # porovnanie viacerých
+python3 skripty/zhoda_odpovedi.py vysledky/seria_<…>/behy --matica     # zhoda odpovedí medzi behmi
+python3 -m unittest discover -s tests
 ```
 
-Prvý príkaz overí po 2 otázky na llama.cpp, Ollame, LM Studio a MLX-LM, vrátane energie (sudo).
-Po úspešnom overení druhý príkaz spustí 100 otázok na všetkých štyroch frameworkoch,
-každý 3× (1200 meraných požiadaviek), s energiou a záverečnou analýzou.
-GGUF frameworky používajú Gemma 4 E4B Q4_K_M, MLX-LM jeho MLX 4-bit variant. Použije limit 2048 výstupných tokenov a pevne
-uloženú náhodnú vzorku (seed 42). Kontrolné bloky réžie sa v týchto režimoch
-nespúšťajú. Na Macu vyžadujú napájanie; spúšťač zabráni nečinnému uspatiu.
-Nechať otvorené veko a terminál. `--verbose` vypisuje výsledok každej otázky;
-`--dry-run` iba ukáže plán. Vzorka sa uloží až pri skutočnom spustení.
-
-Modely sa načítavajú postupne. Pred prvým behom skript vyloží už načítané modely
-vo vybraných službách Ollama a LM Studio. Po každom behu overí prázdny zoznam
-modelov služby alebo zánik celej vlastnej procesovej skupiny a uvoľnenie portu.
-Až potom začne ďalší framework; pri neoverenom vypnutí sériu zastaví.
-Už bežiaci samostatný llama.cpp/MLX server treba pred testom ukončiť.
-Kontroly prebiehajú mimo meraných požiadaviek a platia pre quick aj benchmark.
-
-Celý postup jedným príkazom (kontrola prostredia, réžia A–B–B–A, na Macu aj
-variant s energiou, pilot vybraných frameworkov, analýza a porovnanie réžie):
-
-```bash
-python3 skripty/spusti_merania.py
-```
-
-V režime full na Macu predvolene 20 behov po 10 otázok. `--dry-run` iba ukáže plán;
-`--len-rezia --bez-energie` spustí kratšiu kontrolu so 4 behmi bez sudo.
-Skript použije aktuálny Python interpreter; musí v ňom byť dostupný `psutil`.
-Pri chybe zastaví ďalšie merania a vyhodnotí uložené dáta.
-Pokračovanie: `python3 skripty/spusti_merania.py --resume vysledky/seria_<čas>_<ID>`.
-Hotové bloky preskočí, nedokončený blok zopakuje celý pri pôvodných nastaveniach.
-
-```bash
-python3 skripty/analyza.py --legacy archiv/stare_vysledky/pilot_2026-09
-python3 -m unittest discover -s tests -v
-```
-
-Výsledky analýzy sú v `analyza_out/`: súhrn, audit odpovedí, opakovania a kategórie.
-Primárne skóre je striktné, vedľa neho sa uvádza normalizované percentuálne skóre.
-Nové prompty explicitne žiadajú percentá ako desatinné pomery.
-
-Grafy z dokončenej série (vektorové PDF a PNG s 300 dpi, bez spustenia modelov):
-
-```bash
-python3 skripty/grafy.py analyza_out/seria_2026-11-10_005425_2ffc40
-```
-
-Použite Python s Matplotlib (`python3 -m pip install 'matplotlib>=3.10'` vo virtuálnom
-prostredí, ak knižnica chýba). Grafy sa uložia do podpriečinka `grafy/`; voľba
-`--out` umožňuje zadať iný cieľ. Skript očakáva jednu sériu s rovnakou vzorkou
-otázok na jednej platforme a jednou konfiguráciou na framework.
-
-Presnosť, kategórie a dĺžky odpovedí sú z prvého dokončeného behu každého
-frameworku. Čas, energia a pamäť používajú priemer behov a výberovú smerodajnú
-odchýlku, ak sú dostupné aspoň dve hodnoty. Pri použití grafov v práci uveďte,
-že MLX-LM používa odlišné kvantizované váhy.
-
-Podrobný postup vrátane kontroly réžie monitoringu:
+`spusti_merania.py` spustí analýzu série automaticky. Primárne skóre je striktné, normalizované sa uvádza vedľa.
+Opakovania sa párujú podľa hashu meraného kódu (`script_version.code_sha256`), konfigurácie a nastavení, nie podľa
+git commitu. Metriky (tok/s, TTFT, čas a energia na správnu odpoveď, pamäť) a ich obmedzenia:
 [docs/MERANIE_a_analyza.md](docs/MERANIE_a_analyza.md).
-Audit existujúceho pilotu: [docs/archiv/AUDIT_pilot_2026-10-15.md](docs/archiv/AUDIT_pilot_2026-10-15.md).
-Pre merania použiť `--quiet`; `--no-monitor` je kontrolný variant bez senzorov.
-Na Macu sa ioreg predvolene číta raz za sekundu, ostatné senzory každých 0.2 s.
-`archiv/finqa_test.py` zostáva starým samostatným pilotným nástrojom s pôvodným skórovaním;
-novú metodiku používa `compare_frameworks.py` spolu s `skripty/datasety/finqa.py`.
+
+Známe obmedzenia: MLX-LM a vLLM používajú iné váhy než GGUF (MLX 4-bit, vLLM BF16); energia na Macu a na serveri
+má inú hranicu merania; pamäť na Macu (unified memory) nemá spoľahlivú procesovú metriku.

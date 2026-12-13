@@ -219,9 +219,9 @@ cd ~/BP
 ```
 
 Pred spustením musí bežať Ollama (`~/bp_ollama.sh` v inom okne tmuxu).
-Na Linuxe je predvolená konfigurácia `frameworks_pc.json` (od 12. 12. vymazaná) → **vždy pridávať
-`--config config/frameworks_linux.json`** a pri vLLM aj `--frameworks llama.cpp,ollama,vllm`
-(predvolene sa na Linuxe merajú len llama.cpp a Ollama). Skontrolovať:
+Na Linuxe je od 13. 12. predvolená konfigurácia `config/frameworks_linux.json` (`--config` netreba,
+neškodí). Pri vLLM pridať `--frameworks llama.cpp,ollama,vllm` (predvolene sa na Linuxe merajú len
+llama.cpp a Ollama). Skontrolovať:
 
 - [ ] všetky frameworky 2/2 striktne, `reasoning_chars = 0` (pri vLLM aj rozumný počet
       výstupných tokenov – thinking sa môže skryť namiesto vypnutia),
