@@ -23,7 +23,7 @@ import urllib.parse
 import uuid
 
 import compare_frameworks as runner
-from meranie import servery
+from meranie import pomocne, servery
 
 ROOT = Path(runner.ROOT)
 
@@ -143,7 +143,7 @@ def check_config(args):
         index = {r['id']: r for r in data}
         selected = ids if args.sample else booksql_selection(args, data)['ids']
         task = runner.prepare_booksql(args, [index[q] for q in selected])
-        args.dataset_metadata = {'name': 'booksql', 'sha256': runner.file_sha256(str(args.data)),
+        args.dataset_metadata = {'name': 'booksql', 'sha256': pomocne.file_sha256(str(args.data)),
                                  'database': task.metadata}
     return config, frameworks, required
 
@@ -257,7 +257,7 @@ def ensure_ollama(fw, series):
 def validate_model(fw):
     # Check availability without loading/inference or silently downloading weights.
     base = fw['base_url'].rstrip('/')
-    response = runner.http_json(base + '/api/show', {'model': fw['model']}, timeout=15)
+    response = pomocne.http_json(base + '/api/show', {'model': fw['model']}, timeout=15)
     if not response or response.get('error'):
         command = shlex.join(['ollama', 'pull', fw['model']])
         raise RuntimeError(f'Model Ollama nie je dostupný. Pred meraním spusti: {command}')

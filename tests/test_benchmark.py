@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'skripty'))
 import analyza
 import compare_frameworks as runner
 from datasety.finqa import evaluate, parse_answer, numeric_match
-from meranie import klienti, monitor, servery
+from meranie import klienti, metadata, monitor, servery
 
 
 class ScoringTests(unittest.TestCase):
@@ -397,12 +397,12 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
              patch.object(runner.subprocess, 'Popen', return_value=setup) as popen, \
              patch.object(servery, 'is_up', return_value=True), \
-             patch.object(runner, 'is_up', return_value=True), \
+             patch.object(metadata, 'is_up', return_value=True), \
              patch.object(servery, 'wait_until_up', side_effect=lambda *args: events.append('health') or True):
             self.assertIsNone(servery.start_server(fw, tmp, 3))
             popen.assert_called_once()
             self.assertEqual(events, ['loaded', 'health'])
-            self.assertIsNone(runner.model_already_loaded(fw))
+            self.assertIsNone(metadata.model_already_loaded(fw))
 
     def test_oneshot_failure_cleans_up_and_never_claims_ready(self):
         fw = dict(name='lmstudio', start_cmd='fake-load', start_mode='oneshot', base_url='http://unused', api='openai')
@@ -486,6 +486,23 @@ class RunnerTests(unittest.TestCase):
         self.assertGreaterEqual(phases['idle_end'] - phases['idle_start'], .05)
         self.assertLessEqual(phases['idle_end'], phases['load_start'])
         self.assertEqual(meta['settings']['idle_baseline_s'], .05)
+
+
+class ScriptVersionTests(unittest.TestCase):
+    def test_hashes_all_measured_code(self):
+        v = metadata.script_version()
+        for rel in ('skripty/compare_frameworks.py', 'skripty/meranie/servery.py',
+                    'skripty/meranie/monitor.py', 'skripty/datasety/booksql.py'):
+            self.assertIn(rel, v['files'])
+        # pôvodný kľúč sha256 = compare_frameworks.py, nie metadata.py (__file__ by ukazoval inam)
+        self.assertEqual(v['sha256'], metadata.file_sha256(str(ROOT / 'skripty/compare_frameworks.py')))
+
+    def test_any_code_change_changes_code_hash(self):
+        before = metadata.script_version()['code_sha256']
+        real = metadata.file_sha256
+        fake = lambda path: 'zmenene' if path.endswith('monitor.py') else real(path)
+        with patch.object(metadata, 'file_sha256', side_effect=fake):
+            self.assertNotEqual(metadata.script_version()['code_sha256'], before)
 
 
 class StreamingTests(unittest.TestCase):
