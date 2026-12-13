@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'skripty'))
 import analyza
 import compare_frameworks as runner
 from datasety.finqa import evaluate, parse_answer, numeric_match
-from meranie import klienti
+from meranie import klienti, monitor
 
 
 class ScoringTests(unittest.TestCase):
@@ -198,7 +198,7 @@ class AnalysisTests(unittest.TestCase):
 
 class MonitorTests(unittest.TestCase):
     def test_permission_error_keeps_other_sensors(self):
-        mon = runner.Monitor('unused', ['server'], False, enabled=False)
+        mon = monitor.Monitor('unused', ['server'], False, enabled=False)
         mon.psutil = Mock()
         mon.psutil.process_iter.side_effect = PermissionError('sandbox')
         mon.psutil.virtual_memory.return_value.used = 1024 ** 2
@@ -209,7 +209,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIn('processes', mon.diagnostics()['sensor_errors'])
 
     def test_slow_sampler_never_catches_up_in_burst(self):
-        mon = runner.Monitor('unused', [], False, enabled=False)
+        mon = monitor.Monitor('unused', [], False, enabled=False)
         mon._stop = Mock()
         mon._stop.is_set.side_effect = [False, True]
         mon._sample = Mock(return_value={'t': 1})
@@ -220,14 +220,14 @@ class MonitorTests(unittest.TestCase):
 
     def test_off_never_initialises_sensors(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(runner.subprocess, 'Popen') as popen:
-            mon = runner.Monitor(Path(tmp) / 'm.csv', [], False, enabled=False)
+            mon = monitor.Monitor(Path(tmp) / 'm.csv', [], False, enabled=False)
             mon.start(); mon.stop()
             self.assertIsNone(mon.psutil)
             self.assertEqual(mon.samples, 0)
             popen.assert_not_called()
 
     def test_ioreg_cadence(self):
-        mon = runner.Monitor('unused', [], False, enabled=False)
+        mon = monitor.Monitor('unused', [], False, enabled=False)
         mon._ioreg = True
         mon._ioreg_stats = Mock(return_value={'gpu_mem_mb': 100})
         with patch.object(runner.time, 'monotonic', side_effect=[10, 10, 10.2, 10.4, 10.6, 10.8, 11, 11]):
@@ -236,7 +236,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIsNone(rows[1]['gpu_mem_mb'])
 
     def test_footprint_sums_server_processes_and_reports_denied_pid(self):
-        mon = runner.Monitor('unused', ['server'], False, enabled=False)
+        mon = monitor.Monitor('unused', ['server'], False, enabled=False)
         mon._procs = [SimpleNamespace(pid=1), SimpleNamespace(pid=2), SimpleNamespace(pid=3)]
         sizes = {1: 3 * 2 ** 20, 2: 5 * 2 ** 20}
         def read(pid):
@@ -253,14 +253,14 @@ class MonitorTests(unittest.TestCase):
         self.assertIsNone(mon._proc_footprint_mb())
 
     def test_footprint_reader_reads_own_process_on_mac(self):
-        read = runner._footprint_reader()
+        read = monitor._footprint_reader()
         if sys.platform != 'darwin':
             self.assertIsNone(read)
         else:
             self.assertGreater(read(runner.os.getpid()), 0)
 
     def test_nvml_process_vram_and_energy_counter(self):
-        mon = runner.Monitor('unused', ['server'], False, enabled=False)
+        mon = monitor.Monitor('unused', ['server'], False, enabled=False)
         nvml = Mock()
         nvml.nvmlDeviceGetPowerUsage.return_value = 300000
         nvml.nvmlDeviceGetMemoryInfo.return_value.used = 20000 * 2 ** 20
@@ -290,7 +290,7 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(nvml.nvmlDeviceGetTotalEnergyConsumption.call_count, 2)  # po chybe sa nevolá
 
     def test_child_processes_belong_to_server(self):
-        mon = runner.Monitor('unused', ['ollama'], False, enabled=False)
+        mon = monitor.Monitor('unused', ['ollama'], False, enabled=False)
         child = SimpleNamespace(pid=21)
         parent = Mock(pid=20, info={'name': 'ollama', 'cmdline': ['ollama', 'serve']})
         parent.children.return_value = [child]
@@ -300,7 +300,7 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(sorted(p.pid for p in mon._procs), [20, 21])
 
     def test_empty_process_list_is_cached(self):
-        mon = runner.Monitor('unused', ['server'], False, enabled=False)
+        mon = monitor.Monitor('unused', ['server'], False, enabled=False)
         mon.psutil = Mock(); mon.psutil.process_iter.return_value = []
         with patch.object(runner.time, 'monotonic', side_effect=[10, 10.2, 10.4, 12.1]):
             for _ in range(4): self.assertIsNone(mon._proc_rss_mb())
