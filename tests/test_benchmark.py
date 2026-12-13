@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'skripty'))
 import analyza
 import compare_frameworks as runner
 from datasety.finqa import evaluate, parse_answer, numeric_match
-from meranie import klienti, monitor
+from meranie import klienti, monitor, servery
 
 
 class ScoringTests(unittest.TestCase):
@@ -313,22 +313,22 @@ class RunnerTests(unittest.TestCase):
         proc = Mock(); proc.poll.return_value = None
         for result in (False, KeyboardInterrupt()):
             with self.subTest(result=result), tempfile.TemporaryDirectory() as tmp, \
-                 patch.object(runner, 'port_in_use', return_value=False), \
+                 patch.object(servery, 'port_in_use', return_value=False), \
                  patch.object(runner.subprocess, 'Popen', return_value=proc), \
-                 patch.object(runner, 'wait_until_up', return_value=result,
+                 patch.object(servery, 'wait_until_up', return_value=result,
                               side_effect=result if isinstance(result, BaseException) else None), \
-                 patch.object(runner, 'stop_server') as cleanup:
+                 patch.object(servery, 'stop_server') as cleanup:
                 with self.assertRaises((RuntimeError, KeyboardInterrupt)):
-                    runner.start_server(fw, tmp, 1)
+                    servery.start_server(fw, tmp, 1)
                 cleanup.assert_called_once_with(fw, proc)
 
     def test_existing_server_is_not_adopted_or_killed(self):
         fw = dict(name='mlx-lm', start_cmd='fake-server', api='openai', base_url='http://unused')
         with tempfile.TemporaryDirectory() as tmp, \
-             patch.object(runner, 'port_in_use', return_value=True), \
+             patch.object(servery, 'port_in_use', return_value=True), \
              patch.object(runner.subprocess, 'Popen') as popen:
-            with self.assertRaises(runner.CleanupError): runner.prepare_frameworks([fw])
-            with self.assertRaises(runner.CleanupError): runner.start_server(fw, tmp, 1)
+            with self.assertRaises(servery.CleanupError): servery.prepare_frameworks([fw])
+            with self.assertRaises(servery.CleanupError): servery.start_server(fw, tmp, 1)
             popen.assert_not_called()
 
     @unittest.skipUnless(runner.os.name == 'posix', 'POSIX process groups')
@@ -341,8 +341,8 @@ class RunnerTests(unittest.TestCase):
             calls.append(sig)
             if sig == 0 and not next(checks): raise ProcessLookupError()
         with patch.object(runner.os, 'killpg', side_effect=killpg), patch.object(runner.time, 'sleep'):
-            runner.stop_process_group(proc)
-        self.assertEqual(calls, [0, runner.signal.SIGTERM, 0, 0])
+            servery.stop_process_group(proc)
+        self.assertEqual(calls, [0, servery.signal.SIGTERM, 0, 0])
 
     @unittest.skipUnless(runner.os.name == 'posix', 'POSIX process groups')
     def test_transient_permission_error_during_group_exit_is_not_success(self):
@@ -350,18 +350,18 @@ class RunnerTests(unittest.TestCase):
         with patch.object(runner.os, 'killpg', side_effect=[None, None, PermissionError(),
                                                           ProcessLookupError()]) as kill, \
              patch.object(runner.time, 'sleep') as wait:
-            runner.stop_process_group(proc)
+            servery.stop_process_group(proc)
         self.assertEqual(kill.call_count, 4)
         wait.assert_called_once_with(.25)
 
     def test_ollama_unload_waits_for_empty_ps_and_does_not_generate(self):
         fw = dict(name='ollama', api='ollama', base_url='http://unused')
         models = [{'name': 'first'}, {'name': 'second'}]
-        with patch.object(runner, 'port_in_use', return_value=True), \
-             patch.object(runner, 'http_json', side_effect=[{'models': models}, {'done': True},
+        with patch.object(servery, 'port_in_use', return_value=True), \
+             patch.object(servery, 'http_json', side_effect=[{'models': models}, {'done': True},
                           {'done': True}, {'models': models}, {'models': []}]) as http, \
              patch.object(runner.time, 'sleep'):
-            runner.unload_service_models(fw)
+            servery.unload_service_models(fw)
         requests = [call for call in http.call_args_list if call.args[0].endswith('/generate')]
         self.assertEqual(len(requests), 2)
         for call in requests:
@@ -371,22 +371,22 @@ class RunnerTests(unittest.TestCase):
 
     def test_missing_model_status_is_not_treated_as_empty_memory(self):
         fw = dict(name='ollama', api='ollama', base_url='http://unused')
-        with patch.object(runner, 'port_in_use', return_value=True), \
-             patch.object(runner, 'http_json', return_value=None):
-            with self.assertRaises(runner.CleanupError): runner.unload_service_models(fw)
+        with patch.object(servery, 'port_in_use', return_value=True), \
+             patch.object(servery, 'http_json', return_value=None):
+            with self.assertRaises(servery.CleanupError): servery.unload_service_models(fw)
 
     def test_lmstudio_unload_verified_even_with_http_server_down(self):
         fw = dict(name='lmstudio', api='openai', base_url='http://unused')
-        with patch.object(runner, 'control_command', side_effect=['[{"identifier":"old"}]', '', '[]']) as cli:
-            runner.unload_service_models(fw)
+        with patch.object(servery, 'control_command', side_effect=['[{"identifier":"old"}]', '', '[]']) as cli:
+            servery.unload_service_models(fw)
         self.assertEqual([call.args[0] for call in cli.call_args_list],
                          [['lms', 'ps', '--json'], ['lms', 'unload', '--all'], ['lms', 'ps', '--json']])
 
     def test_failed_stop_command_and_release_timeout_are_not_ignored(self):
-        with self.assertRaises(runner.CleanupError):
-            runner.control_command([sys.executable, '-c', 'raise SystemExit(7)'])
-        with self.assertRaises(runner.CleanupError):
-            runner.wait_for_release(lambda: False, 'model still loaded', timeout_s=0)
+        with self.assertRaises(servery.CleanupError):
+            servery.control_command([sys.executable, '-c', 'raise SystemExit(7)'])
+        with self.assertRaises(servery.CleanupError):
+            servery.wait_for_release(lambda: False, 'model still loaded', timeout_s=0)
 
     def test_oneshot_loads_before_health_and_is_not_a_persistent_process(self):
         fw = dict(name='lmstudio', start_cmd='fake-load', start_mode='oneshot', base_url='http://unused', api='openai')
@@ -396,9 +396,10 @@ class RunnerTests(unittest.TestCase):
         setup.wait.side_effect = lambda **kwargs: events.append('loaded') or 0
         with tempfile.TemporaryDirectory() as tmp, \
              patch.object(runner.subprocess, 'Popen', return_value=setup) as popen, \
+             patch.object(servery, 'is_up', return_value=True), \
              patch.object(runner, 'is_up', return_value=True), \
-             patch.object(runner, 'wait_until_up', side_effect=lambda *args: events.append('health') or True):
-            self.assertIsNone(runner.start_server(fw, tmp, 3))
+             patch.object(servery, 'wait_until_up', side_effect=lambda *args: events.append('health') or True):
+            self.assertIsNone(servery.start_server(fw, tmp, 3))
             popen.assert_called_once()
             self.assertEqual(events, ['loaded', 'health'])
             self.assertIsNone(runner.model_already_loaded(fw))
@@ -411,9 +412,9 @@ class RunnerTests(unittest.TestCase):
             else: setup.wait.return_value = failure
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp, \
                  patch.object(runner.subprocess, 'Popen', return_value=setup), \
-                 patch.object(runner, 'wait_until_up') as health, patch.object(runner, 'stop_server') as cleanup:
+                 patch.object(servery, 'wait_until_up') as health, patch.object(servery, 'stop_server') as cleanup:
                 with self.assertRaises((RuntimeError, runner.subprocess.TimeoutExpired)):
-                    runner.start_server(fw, tmp, 3)
+                    servery.start_server(fw, tmp, 3)
                 health.assert_not_called()
                 cleanup.assert_called_once_with(fw, setup)
 

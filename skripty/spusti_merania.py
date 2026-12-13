@@ -23,6 +23,7 @@ import urllib.parse
 import uuid
 
 import compare_frameworks as runner
+from meranie import servery
 
 ROOT = Path(runner.ROOT)
 
@@ -232,7 +233,7 @@ def process_group_options():
 
 def ensure_ollama(fw, series):
     """Start only an absent local service; never kill a service owned by the user."""
-    if runner.is_up(fw):
+    if servery.is_up(fw):
         return None
     host = urllib.parse.urlparse(fw['base_url']).hostname
     if host not in ('localhost', '127.0.0.1', '::1'):
@@ -245,7 +246,7 @@ def ensure_ollama(fw, series):
         proc = subprocess.Popen([executable, 'serve'], env=env, cwd=ROOT,
                                 stdout=log, stderr=subprocess.STDOUT, **process_group_options())
     try:
-        if not runner.wait_until_up(fw, 30, proc):
+        if not servery.wait_until_up(fw, 30, proc):
             raise RuntimeError('Ollama sa nespustila; pozri ollama_service.log.')
     except BaseException:
         stop_owned_process(proc)
