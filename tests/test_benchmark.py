@@ -188,7 +188,7 @@ class AnalysisTests(unittest.TestCase):
         self.assertIsNone(summary['energia_J'])
 
     def test_september_reference(self):
-        rows = analyza.legacy_summary(ROOT / 'stare_vysledky/pilot_2026-09')
+        rows = analyza.legacy_summary(ROOT / 'archiv/stare_vysledky/pilot_2026-09')
         by_name = {r['subor']: r for r in rows}
         if not rows: self.skipTest('historické CSV nie sú v checkout-e')
         self.assertEqual(by_name['vysledky_gemma4_e4b_cot_think-off.csv']['presnost_povodna'], .6)

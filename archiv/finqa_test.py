@@ -4,11 +4,11 @@ Test: model v Ollame odpovedá na otázky z FinQA.
 Meria čas a tokeny (z odpovede Ollamy) a porovnáva odpoveď so správnou.
 
 Použitie:
-    python3 skripty/finqa_test.py --model gemma4:e4b --n 10
-    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --prompt cot
-    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --think on
-    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --shots 3            # few-shot
-    python3 skripty/finqa_test.py --model gemma4:e4b --n 10 --shots 3 --prompt cot
+    python3 archiv/finqa_test.py --model gemma4:e4b --n 10
+    python3 archiv/finqa_test.py --model gemma4:e4b --n 10 --prompt cot
+    python3 archiv/finqa_test.py --model gemma4:e4b --n 10 --think on
+    python3 archiv/finqa_test.py --model gemma4:e4b --n 10 --shots 3            # few-shot
+    python3 archiv/finqa_test.py --model gemma4:e4b --n 10 --shots 3 --prompt cot
 
 Few-shot príklady sa vyberajú z TRÉNINGOVEJ sady (data/finqa/train.json),
 nikdy z testovacej. Výber je deterministický, takže každý beh má rovnaké príklady.
@@ -274,7 +274,7 @@ def main():
 
     tag = (f"{args.model.replace(':', '_').replace('/', '_')}_{args.prompt}"
            f"_think-{args.think}_shots-{args.shots}")
-    out = args.out or os.path.join(ROOT, "stare_vysledky", f"vysledky_{tag}.csv")
+    out = args.out or os.path.join(ROOT, "archiv", "stare_vysledky", f"vysledky_{tag}.csv")
 
     print(f"Model: {args.model} | otázok: {len(data)} | num_ctx: {args.num_ctx} | "
           f"prompt: {args.prompt} | think: {args.think} | shots: {args.shots} | "

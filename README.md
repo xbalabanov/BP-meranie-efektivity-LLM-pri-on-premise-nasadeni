@@ -9,15 +9,16 @@ Reálne BookSQL dáta a modelové behy zatiaľ neboli overené.
 
 **Stav 10. 11. 2026:** dokončený benchmark 100 otázok × 4 frameworky × 3 opakovania
 za 2 h 57 min, vrátane merania energie. Aktuálne výsledky, obmedzenia a ďalší postup:
-[handoff dokončeného benchmarku](docs/HANDOFF_2026-11-10_benchmark.md).
+[handoff dokončeného benchmarku](docs/archiv/HANDOFF_2026-11-10_benchmark.md).
 
 ```
-skripty/        compare_frameworks.py (porovnanie frameworkov), finqa_test.py (Ollama, zero/few-shot)
-config/         frameworks_mac.json (Mac) a frameworks_pc.json (RTX 5080) – vyberie sa automaticky
+skripty/        spusti_merania.py (séria meraní), compare_frameworks.py (jeden beh), analyza.py, grafy.py
+config/         frameworks_mac.json (Mac) a frameworks_linux.json (školský PC) – vyberie sa automaticky;
+                diagnostika/ = jednorazové diagnostické konfigurácie
 data/finqa/     FinQA dataset (MIT, github.com/czyssrs/FinQA) – netreba nič sťahovať
-docs/           zadanie ďalšej úlohy (nový formát výsledkov)
-vysledky/       behy: run.json, requests.jsonl, monitor.csv, server.log (jeden priečinok = jeden beh)
-stare_vysledky/ výstupy v starom formáte, pilot zo septembra
+docs/           návody a metodika merania; archiv/ = staré handoffy a audit pilotu
+vysledky/       série meraní: run.json, requests.jsonl, monitor.csv, server.log (jeden priečinok = jeden beh)
+archiv/         finqa_test.py (starý pilotný nástroj) a stare_vysledky/ (pilot zo septembra)
 ```
 
 ## Postup na každom stroji
@@ -70,7 +71,7 @@ Pokračovanie: `python3 skripty/spusti_merania.py --resume vysledky/seria_<čas>
 Hotové bloky preskočí, nedokončený blok zopakuje celý pri pôvodných nastaveniach.
 
 ```bash
-python3 skripty/analyza.py --legacy stare_vysledky/pilot_2026-09
+python3 skripty/analyza.py --legacy archiv/stare_vysledky/pilot_2026-09
 python3 -m unittest discover -s tests -v
 ```
 
@@ -96,8 +97,8 @@ odchýlku, ak sú dostupné aspoň dve hodnoty. Pri použití grafov v práci uv
 
 Podrobný postup vrátane kontroly réžie monitoringu:
 [docs/MERANIE_a_analyza.md](docs/MERANIE_a_analyza.md).
-Audit existujúceho pilotu: [docs/AUDIT_pilot_2026-10-15.md](docs/AUDIT_pilot_2026-10-15.md).
+Audit existujúceho pilotu: [docs/archiv/AUDIT_pilot_2026-10-15.md](docs/archiv/AUDIT_pilot_2026-10-15.md).
 Pre merania použiť `--quiet`; `--no-monitor` je kontrolný variant bez senzorov.
 Na Macu sa ioreg predvolene číta raz za sekundu, ostatné senzory každých 0.2 s.
-`finqa_test.py` zostáva starým samostatným pilotným nástrojom s pôvodným skórovaním;
+`archiv/finqa_test.py` zostáva starým samostatným pilotným nástrojom s pôvodným skórovaním;
 novú metodiku používa `compare_frameworks.py` spolu s `finqa_scoring.py`.
