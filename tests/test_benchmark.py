@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / 'skripty'))
 import analyza
 import compare_frameworks as runner
 from datasety.finqa import evaluate, parse_answer, numeric_match
+from meranie import klienti
 
 
 class ScoringTests(unittest.TestCase):
@@ -489,8 +490,8 @@ class RunnerTests(unittest.TestCase):
 class StreamingTests(unittest.TestCase):
     def openai(self, chunks):
         stream = io.BytesIO(('\n'.join('data: ' + json.dumps(c) for c in chunks) + '\ndata: [DONE]\n').encode())
-        with patch.object(runner, '_post_stream', return_value=stream):
-            return runner.run_openai({'model': 'mock', 'base_url': 'http://mock/v1'}, [], 10, 1024)
+        with patch.object(klienti, '_post_stream', return_value=stream):
+            return klienti.run_openai({'model': 'mock', 'base_url': 'http://mock/v1'}, [], 10, 1024)
 
     def test_no_usage_does_not_invent_tokens(self):
         result = self.openai([{'choices': [{'delta': {'content': 'several tokens'}, 'finish_reason': 'stop'}]}])
@@ -509,8 +510,8 @@ class StreamingTests(unittest.TestCase):
 
     def test_interrupted_ollama_stream(self):
         stream = io.BytesIO(b'{"message":{"content":"partial"}}\n')
-        with patch.object(runner, '_post_stream', return_value=stream), self.assertRaises(RuntimeError):
-            runner.run_ollama({'model': 'mock', 'base_url': 'http://mock'}, [], 10, 1024)
+        with patch.object(klienti, '_post_stream', return_value=stream), self.assertRaises(RuntimeError):
+            klienti.run_ollama({'model': 'mock', 'base_url': 'http://mock'}, [], 10, 1024)
 
 
 if __name__ == '__main__':
