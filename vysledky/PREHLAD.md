@@ -1,7 +1,7 @@
 # Prehľad sérií meraní
 
 Ktorá séria je finálna, ktorá pilot a ktorá diagnostika. Surové dáta v `vysledky/` sa nemenia;
-analýza každej série je v `analyza_out/<séria>/`. Stav k 13. 12. 2026.
+analýza každej série je v `analyza_out/<séria>/`. Stav k 14. 12. 2026.
 
 Model, ak nie je uvedený inak: Gemma 4 E4B (GGUF Q4_K_M; MLX-LM `mlx-community/gemma-4-e4b-it-4bit`,
 vLLM BF16 `google/gemma-4-E4B-it`). Mac = MacBook Pro M5 16 GB, PC = RTX 4090 (GPU 0) na `csi-compute-1`.
@@ -70,6 +70,8 @@ Overujú len spustenie, zápis, senzory a vypnutý reasoning; presnosť ani výk
 | `seria_2026-12-10_232851_7369ba` | Mac | Qwen3.5-9B, llama.cpp + MLX-LM |
 | `seria_2026-12-11_061936_aecbc4` | Mac | Qwen3.5-9B, Ollama + LM Studio |
 | `seria_2026-12-12_154857_f97c40` | PC | llama.cpp, Ollama, vLLM |
+| `seria_2026-12-13_231615_d8b13d` | Mac | 4 frameworky × 2 opak. po upratovaní kódu; odpovede zhodné s 9. 12., LM Studio = llama.cpp |
+| `seria_2026-12-13_232415_53768e` | PC | llama.cpp, Ollama, vLLM × 2 opak. po upratovaní; odpovede zhodné s 12. 12. |
 
 ## Neúspešné alebo prerušené – nepoužívať
 

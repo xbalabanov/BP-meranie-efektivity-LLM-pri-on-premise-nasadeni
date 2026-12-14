@@ -1,0 +1,89 @@
+{
+  "_poznamka": "Pre férové porovnanie použi vo všetkých GGUF frameworkoch ten istý súbor. enabled=false framework preskočí. Ak start_cmd chýba, skript počká, kým server spustíš ručne. extra_body sa pridá do každej požiadavky. platform = názov stroja v názve behu (m5 / rtx4090-gpu0). model_file = voliteľná cesta ku GGUF.",
+  "platform": "m5",
+  "context": 16384,
+  "frameworks": [
+    {
+      "name": "llama.cpp",
+      "enabled": true,
+      "api": "openai",
+      "backend": "Metal",
+      "base_url": "http://localhost:8080/v1",
+      "model": "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "model_slug": "gemma4-e4b",
+      "quant": "Q4_K_M",
+      "start_cmd": "llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99",
+      "stop_cmd": null,
+      "version_cmd": "llama-server --version",
+      "process_names": [
+        "llama-server"
+      ],
+      "extra_body": {}
+    },
+    {
+      "name": "ollama",
+      "enabled": true,
+      "api": "ollama",
+      "backend": "Metal",
+      "base_url": "http://localhost:11434",
+      "model": "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "model_slug": "gemma4-e4b",
+      "quant": "Q4_K_M",
+      "start_cmd": null,
+      "stop_cmd": "ollama stop hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M",
+      "version_cmd": "ollama --version",
+      "process_names": [
+        "ollama"
+      ],
+      "extra_body": {}
+    },
+    {
+      "name": "lmstudio",
+      "enabled": true,
+      "api": "openai",
+      "backend": "Metal",
+      "base_url": "http://localhost:1234/v1",
+      "model": "bp-gemma4-e4b",
+      "model_slug": "gemma4-e4b",
+      "quant": "Q4_K_M",
+      "start_cmd": "lms load gemma-4-e4b-it --identifier bp-gemma4-e4b --context-length 16384 --gpu max --parallel 1 -y && lms server start --port 1234",
+      "stop_cmd": "lms server stop",
+      "version_cmd": "lms version",
+      "process_names": [
+        "LM Studio",
+        "Bionic",
+        "llmster",
+        "llama-server"
+      ],
+      "extra_body": {
+        "reasoning_effort": "none",
+        "repeat_penalty": 1.0
+      },
+      "_poznamka": "Symbolický odkaz na rovnaký GGUF ako llama.cpp/Ollama. start_mode=oneshot počká na načítanie. OpenAI-compatible API dostáva reasoning_effort=none (mapuje sa na vypnuté thinking); overiť reasoning_chars=0 v novom quick teste. repeat_penalty=1.0: LM Studio má predvolene repeatPenalty 1.1, llama.cpp/Ollama 1.0; bez neho LM Studio dávalo iné odpovede (diagnostika 12.12: zhoda s llama.cpp 3/200 → 199/200).",
+      "start_mode": "oneshot",
+      "model_file": "/Users/maksymbalabanov/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    {
+      "name": "mlx-lm",
+      "enabled": true,
+      "api": "openai",
+      "backend": "MLX",
+      "base_url": "http://localhost:8081/v1",
+      "model": "mlx-community/gemma-4-e4b-it-4bit",
+      "model_slug": "gemma4-e4b",
+      "quant": "mlx-4bit",
+      "start_cmd": ".venv/bin/mlx_lm.server --model mlx-community/gemma-4-e4b-it-4bit --port 8081",
+      "stop_cmd": null,
+      "version_cmd": ".venv/bin/python -c \"import mlx_lm; print(mlx_lm.__version__)\"",
+      "process_names": [
+        "mlx_lm.server"
+      ],
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "_poznamka": "mlx-lm je v .venv (python3 -m venv .venv && .venv/bin/pip install mlx-lm); cesty sú relatívne ku koreňu repozitára. Gemma 4 má v mlx-lm predvolene zapnutý thinking -> enable_thinking=false; skontroluj reasoning_chars = 0. MLX používa iné 4-bit váhy ako GGUF -> uviesť ako limitáciu."
+    }
+  ]
+}
