@@ -1,0 +1,142 @@
+{
+  "schema_version": 2,
+  "run_id": "2026-12-14_145832_rtx4090-gpu0_llama.cpp_gemma4-26b-a4b_Q4_K_M_cot_r2",
+  "started_at": "2026-12-14T14:58:32+01:00",
+  "finished_at": "2026-12-14T14:58:50+01:00",
+  "script_version": {
+    "code_sha256": "6167274001fc33bc1cace90e27ea497e439e2fae68d444befeb4c2e5a94ce5ee",
+    "files": {
+      "skripty/compare_frameworks.py": "b69ba2ca5ac8b401888a944f67233777993d53e26deb46f0c1f8afb0613dbf32",
+      "skripty/meranie/__init__.py": "28529fe5c6048f1d88b881cdbfea796f4d9437a25688c51f2e1c077cbb4afd04",
+      "skripty/meranie/klienti.py": "ba74b05a67799c670ae0fbb75a8a37fbcd7c55df11327302167249264fa12f79",
+      "skripty/meranie/konfiguracia.py": "e275e3c39b2b5f38be282e5a31478f10ccd6dde6637bc80842075227e30e8060",
+      "skripty/meranie/metadata.py": "a489b0d998412d31857500002f97e3f3def2cfbcee198aef411b00b10d8f2113",
+      "skripty/meranie/monitor.py": "22ecb325da8e72fcbd8fca5efea83345c691f7e5052eb574132bf3b8bd406a10",
+      "skripty/meranie/pomocne.py": "1f46c1ddf58fc75f0c4169d1e741aa2a832394114f7be3eb70c5a878e641dba1",
+      "skripty/meranie/servery.py": "5449b0371682a8d428964f0eed0c9e1e302c521118b5d217c68e4d78a3548665",
+      "skripty/datasety/__init__.py": "5dced761ae14904b0b5c6f363bfd5c2cf1e7de2b4411fc818f9741de46eaef55",
+      "skripty/datasety/booksql.py": "ba95f607132fd6e2a24cb2b8a628b456b6c3ac042b663a57dc734b9b8e2808a4",
+      "skripty/datasety/finqa.py": "d3b8a5afa6cbd66f59909985758b5cf21cd797f588280d61c264ba302f108ff9",
+      "skripty/datasety/nacitanie.py": "178da7a91de24d7c9fd0c5575f056c6a9ea1ec5c4d804c439d743559d31d57ee"
+    },
+    "sha256": "b69ba2ca5ac8b401888a944f67233777993d53e26deb46f0c1f8afb0613dbf32",
+    "scoring_sha256": "d3b8a5afa6cbd66f59909985758b5cf21cd797f588280d61c264ba302f108ff9",
+    "booksql_sha256": "ba95f607132fd6e2a24cb2b8a628b456b6c3ac042b663a57dc734b9b8e2808a4",
+    "git_commit": "3b1f100e256ea4a070f019a7b000755c632dec6b",
+    "git_dirty": false
+  },
+  "note": "rychla kontrola",
+  "platform": {
+    "hostname": "csi-compute-1",
+    "os": "Linux-6.17.0-35-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "chip": "AMD Ryzen Threadripper PRO 7965WX 24-Cores",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "vram_gb": 24.0,
+    "ram_gb": 251.2,
+    "driver": "580.159.03",
+    "cuda": "13.0",
+    "power_source": null,
+    "slug": "rtx4090-gpu0"
+  },
+  "framework": {
+    "name": "llama.cpp",
+    "version": "b10964-b29c606e2",
+    "version_raw": "version: 0.4.1-dev (build 10964, commit b29c606e2)\nbuilt with GNU 13.3.0 for Linux x86_64",
+    "backend": "CUDA",
+    "api": "openai",
+    "base_url": "http://localhost:8080/v1",
+    "start_cmd": "env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 llama-server -hf bartowski/google_gemma-4-26B-A4B-it-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99 --no-mmproj",
+    "stop_cmd": null,
+    "start_mode": "persistent",
+    "process_names": [
+      "llama-server"
+    ],
+    "extra_body": {}
+  },
+  "model": {
+    "id": "bartowski/google_gemma-4-26B-A4B-it-GGUF:Q4_K_M",
+    "slug": "gemma4-26b-a4b",
+    "quant": "Q4_K_M",
+    "file": "/home/mbalabanov/.cache/huggingface/hub/models--bartowski--google_gemma-4-26B-A4B-it-GGUF/snapshots/10f3b41bcf8d3047f4e136e7197ffc2dd1654c9d/google_gemma-4-26B-A4B-it-Q4_K_M.gguf",
+    "size_on_disk_bytes": 17035039872,
+    "sha256": "a07f72221e8e3f77455ab0d7f7652d01a9f63c262b954aa6932a53275a0e895a",
+    "hf_revision": null,
+    "details": null
+  },
+  "settings": {
+    "context": 16384,
+    "temperature": 0,
+    "max_tokens": 2048,
+    "thinking": false,
+    "prompt_variant": "cot",
+    "system_prompt": "You are a financial analyst. Answer the question using the report excerpt and the table. Briefly show the calculation step by step. On the last line write exactly 'Final answer: X' where X is a single number (no units, no % sign) or 'yes'/'no'. Express percentages and percentage-point differences as decimal ratios (for example, 14.46% as 0.1446).",
+    "fewshot_k": 0,
+    "concurrency": 1,
+    "rep": 2,
+    "reps": 2,
+    "monitor_interval_s": 0.2,
+    "power": "nvml (GPU)",
+    "idle_baseline_s": 5.0,
+    "monitor_enabled": true,
+    "sensor_interval_s": 1.0,
+    "quiet": false,
+    "framework_order": "rotate",
+    "scoring_version": "2.0",
+    "primary_scoring": "strict",
+    "cost_scope": "requests_only"
+  },
+  "phases": {
+    "idle_start": 1797256713.2262423,
+    "idle_end": 1797256718.2263234,
+    "load_start": 1797256718.2263248,
+    "load_end": 1797256721.6821973,
+    "warmup_start": 1797256721.6875165,
+    "warmup_end": 1797256723.3633769,
+    "unload_start": 1797256726.8238564,
+    "unload_end": 1797256730.3248127
+  },
+  "dataset": {
+    "name": "finqa",
+    "split": "test",
+    "file": "data/finqa/test.json",
+    "sha256": "831dbfb2e785dbc227f895ce3f24046433467aec67b09db2bd6ac7692a8a30dc",
+    "n": 2,
+    "question_ids": [
+      "ETR/2016/page_23.pdf-2",
+      "INTC/2015/page_41.pdf-4"
+    ],
+    "warmup_question_id": "ADI/2011/page_61.pdf-2"
+  },
+  "cold_start": {
+    "load_time_s": 3.456,
+    "mem_after_load": {
+      "proc_rss_mb": 1155.5,
+      "sys_mem_mb": 6843.4,
+      "gpu_mem_mb": 18563.938,
+      "gpu_alloc_mb": null,
+      "proc_footprint_mb": null,
+      "proc_gpu_mem_mb": 18058.0
+    },
+    "warmup_requests": 1,
+    "server_memory": null,
+    "model_already_loaded": false
+  },
+  "status": {
+    "state": "completed",
+    "requests_done": 2,
+    "error_count": 0,
+    "error": null
+  },
+  "cleanup": {
+    "state": "verified",
+    "error": null
+  },
+  "monitor_diagnostics": {
+    "samples": 86,
+    "collector_wall_s": 0.498621,
+    "max_sample_wall_s": 0.050411,
+    "sensor_errors": {},
+    "note": "Čas zberu vrátane čakania na OS; nie je to CPU čas ani odhad spomalenia modelu."
+  }
+}
