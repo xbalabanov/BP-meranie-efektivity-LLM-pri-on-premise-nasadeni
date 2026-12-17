@@ -93,19 +93,24 @@ class EnergyTests(unittest.TestCase):
         self.assertAlmostEqual(analyza.idle_baseline(meta, power)['idle_vykon_w'], 5)
         self.assertIsNone(analyza.idle_baseline({'phases': {}}, power)['idle_vykon_w'])
 
-    def test_server_memory_unified_uses_system_above_idle(self):
+    def test_model_memory_unified_uses_system_above_idle(self):
         rows = [{'sys_mem_mb': '9000', 'proc_footprint_mb': '1800', 'proc_rss_mb': '2000'},
                 {'sys_mem_mb': '10500'}]
-        self.assertEqual(analyza.server_memory(rows, {'idle_sys_mem_mb': 5000}, True), (5500, 'system_nad_idle'))
-        self.assertEqual(analyza.server_memory(rows, {'idle_sys_mem_mb': None}, True), (None, None))
+        self.assertEqual(analyza.model_memory(rows, {'idle_sys_mem_mb': 5000}, True),
+                         (5500, 'system_nad_idle', None))
+        self.assertEqual(analyza.model_memory(rows, {'idle_sys_mem_mb': None}, True), (None, None, None))
 
-    def test_server_memory_discrete_gpu_process_vram_or_card_above_idle(self):
-        rows = [{'proc_rss_mb': '1000', 'proc_gpu_mem_mb': '6000', 'gpu_mem_mb': '20000'}]
-        self.assertEqual(analyza.server_memory(rows, {'idle_gpu_mem_mb': 500}, False), (7000, 'rss+vram_procesu'))
+    def test_model_memory_discrete_gpu_keeps_vram_and_host_ram_apart(self):
+        # RSS počas načítania obsahuje mmap GGUF – nesmie sa pripočítať k VRAM.
+        rows = [{'proc_rss_mb': '17000', 'proc_gpu_mem_mb': '18000', 'gpu_mem_mb': '18500'},
+                {'proc_rss_mb': '2000', 'proc_gpu_mem_mb': '18100', 'gpu_mem_mb': '18600'}]
+        self.assertEqual(analyza.model_memory(rows, {'idle_gpu_mem_mb': 500}, False),
+                         (18100, 'vram_procesu', 17000))
         rows = [{'proc_rss_mb': '1000', 'gpu_mem_mb': '6500'}]
-        self.assertEqual(analyza.server_memory(rows, {'idle_gpu_mem_mb': 500}, False),
-                         (7000, 'rss+vram_karty_nad_idle'))
-        self.assertEqual(analyza.server_memory(rows, {'idle_gpu_mem_mb': None}, False), (None, None))
+        self.assertEqual(analyza.model_memory(rows, {'idle_gpu_mem_mb': 500}, False),
+                         (6000, 'vram_karty_nad_idle', 1000))
+        self.assertEqual(analyza.model_memory(rows, {'idle_gpu_mem_mb': None}, False), (None, None, 1000))
+        self.assertEqual(analyza.model_memory([], {'idle_gpu_mem_mb': 500}, False), (None, None, None))
 
     def test_old_runs_use_samples_before_load_for_memory_only(self):
         meta = {'phases': {'load_start': 5}}
@@ -139,10 +144,12 @@ class EnergyTests(unittest.TestCase):
         self.assertAlmostEqual(summary['energia_J'], 200)
         self.assertAlmostEqual(summary['idle_vykon_w'], 20)
         self.assertAlmostEqual(summary['energia_nad_idle_J'], 160)
-        self.assertEqual(summary['max_pamat_servera_mb'], 7000)
-        self.assertEqual(summary['pamat_metoda'], 'rss+vram_procesu')
+        self.assertEqual(summary['pamat_modelu_mb'], 5800)
+        self.assertEqual(summary['pamat_modelu_metoda'], 'vram_procesu')
+        self.assertEqual(summary['ram_hosta_mb'], 1200)
         self.assertEqual(summary['max_gpu_mem_mb_nad_idle'], 6400)
-        self.assertEqual(summary['pamat_po_nacitani_mb'], 1200 + 5800)
+        self.assertEqual(summary['pamat_modelu_po_nacitani_mb'], 5800)
+        self.assertEqual(summary['ram_hosta_po_nacitani_mb'], 1200)
         self.assertAlmostEqual(summary['generovanie_tok_s'], 20)
 
 

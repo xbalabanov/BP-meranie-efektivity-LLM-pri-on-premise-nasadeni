@@ -27,7 +27,7 @@ def series(directory, dataset, slug, framework, correct, questions, energy='100'
         'spravne_striktne': correct, 'presnost_striktna': correct / len(questions), 'generovanie_tok_s': '30',
         'ttft_median_s': '0.5', 'cas_na_spravnu_striktne_s': '10', 'energia_na_otazku_J': energy,
         'energia_na_spravnu_striktne_J': '120', 'max_gpu_mem_mb_nad_idle': '6000',
-        'zdroj_vykonu': 'powermetrics (CPU+GPU+ANE)'}])
+        'pamat_modelu_mb': '6144', 'zdroj_vykonu': 'powermetrics (CPU+GPU+ANE)'}])
     write(directory / 'audit_odpovedi.csv', [{'beh': beh, 'question_id': q} for q in questions])
 
 
@@ -77,6 +77,7 @@ class ComparisonTests(unittest.TestCase):
             grafy.render_comparison(plt, [tmp / 'a', tmp / 'b'], tmp / 'out')
             names = {p.name for p in (tmp / 'out').iterdir()}
         self.assertIn('01_presnost.png', names)
+        self.assertIn('06_pamat_modelu.png', names)
         self.assertIn('07_presnost_vs_energia.pdf', names)
         self.assertIn('porovnanie.md', names)
 

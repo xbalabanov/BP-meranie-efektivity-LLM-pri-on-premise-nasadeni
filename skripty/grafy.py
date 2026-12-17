@@ -326,7 +326,7 @@ def comparison_table(groups):
     """Priemer (a SD pri opakovaniach) metrík pre každú kombináciu dataset × model × framework."""
     metrics = ('presnost_striktna', 'generovanie_tok_s', 'ttft_median_s', 'cas_na_spravnu_striktne_s',
                'energia_na_otazku_J', 'energia_na_spravnu_striktne_J', 'energia_nad_idle_na_spravnu_striktne_J',
-               'max_gpu_mem_mb_nad_idle', 'pamat_po_nacitani_mb', 'max_pamat_servera_mb')
+               'max_gpu_mem_mb_nad_idle', 'pamat_modelu_mb', 'pamat_modelu_po_nacitani_mb', 'ram_hosta_mb')
     table = []
     for (dataset, model, framework), rows in groups.items():
         first = rows[0]
@@ -459,8 +459,8 @@ def write_comparison_tables(table, out):
         return '—' if value is None else f'{value:.{decimals}f}'.replace('.', ',')
 
     lines = ['| Dataset | Model | Framework | Správne | Presnosť (95 % CI) | Gen. tok/s | TTFT medián s | '
-             's/správnu | J/otázku | J/správnu | GPU nad idle GiB |',
-             '|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+             's/správnu | J/otázku | J/správnu | Pamäť modelu GiB | RAM hosta GiB |',
+             '|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
     for e in table:
         lines.append(' | '.join([
             '', DATASETS.get(e['dataset'], e['dataset']), MODELS.get(e['model'], e['model']),
@@ -469,7 +469,8 @@ def write_comparison_tables(table, out):
             f"{fmt(100 * e['presnost_ci95_horna'], 1)})",
             fmt(e['generovanie_tok_s'], 1), fmt(e['ttft_median_s'], 3), fmt(e['cas_na_spravnu_striktne_s'], 2),
             fmt(e['energia_na_otazku_J'], 1), fmt(e['energia_na_spravnu_striktne_J'], 1),
-            fmt(e['max_gpu_mem_mb_nad_idle'] and e['max_gpu_mem_mb_nad_idle'] / 1024, 2), '']).strip())
+            fmt(e['pamat_modelu_mb'] and e['pamat_modelu_mb'] / 1024, 2),
+            fmt(e['ram_hosta_mb'] and e['ram_hosta_mb'] / 1024, 2), '']).strip())
     (out / 'porovnanie.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
@@ -505,10 +506,10 @@ def render_comparison(plt, directories, out):
         '05_cas_na_spravnu': grouped_figure(
             plt, table, 'Čas na správnu odpoveď', 'cas_na_spravnu_striktne_s', 's / správna odpoveď', 1,
             note=f'{rep_note} Súčet času požiadaviek / počet správnych odpovedí.'),
-        '06_pamat_gpu': grouped_figure(
-            plt, table, 'Pamäť GPU nad kľudovým stavom', 'max_gpu_mem_mb_nad_idle', 'GiB', 2, scale=1 / 1024,
-            note=f'{rep_note} Maximum pamäte GPU (ioreg, celý systém) počas požiadaviek mínus idle pred štartom.\n'
-                 'Unified memory: orientačná hodnota; LM Studio registruje pre GPU menšiu časť modelu.'),
+        '06_pamat_modelu': grouped_figure(
+            plt, table, 'Pamäť modelu počas požiadaviek', 'pamat_modelu_mb', 'GiB', 2, scale=1 / 1024,
+            note=f'{rep_note} NVIDIA: maximum VRAM procesov servera (NVML), vrátane KV cache; vLLM = vopred alokovaná časť.\n'
+                 'Apple: maximum pamäte systému nad kľudovým stavom (unified memory). RAM hosta je v porovnanie.md.'),
         '07_presnost_vs_energia': efficiency_figure(plt, table),
     }
     write_comparison_tables(table, out)

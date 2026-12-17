@@ -72,6 +72,11 @@ Overujú len spustenie, zápis, senzory a vypnutý reasoning; presnosť ani výk
 | `seria_2026-12-12_154857_f97c40` | PC | llama.cpp, Ollama, vLLM |
 | `seria_2026-12-13_231615_d8b13d` | Mac | 4 frameworky × 2 opak. po upratovaní kódu; odpovede zhodné s 9. 12., LM Studio = llama.cpp |
 | `seria_2026-12-13_232415_53768e` | PC | llama.cpp, Ollama, vLLM × 2 opak. po upratovaní; odpovede zhodné s 12. 12. |
+| `seria_2026-12-14_144318_272615` | PC | Qwen3.5-9B: llama.cpp, Ollama, vLLM FP8 × 2 opak.; prvé stiahnutie modelov |
+| `seria_2026-12-14_145028_71e2d3` | PC | Gemma 4 26B A4B: llama.cpp, vLLM AWQ × 2 opak.; vLLM r1 ≠ r2 v texte odpovedí |
+| `seria_2026-12-14_145850_f80194` | PC | Gemma 4 31B: llama.cpp × 2 opak. |
+| `seria_2026-12-14_150241_02a701` | PC | Qwen3.6-27B: llama.cpp × 2 opak. |
+| `seria_2026-12-14_150640_6947fa` | PC | Qwen3.6-35B-A3B: llama.cpp × 2 opak.; celý model na GPU (196 tok/s) |
 
 ## Neúspešné alebo prerušené – nepoužívať
 

@@ -158,29 +158,36 @@ def idle_baseline(meta, samples):
     return result
 
 
-def server_memory(rows, idle, unified):
-    """Maximum pamäte, ktorú priniesol inferenčný server (MiB, metóda).
+def model_memory(rows, idle, unified):
+    """Pamäť, ktorú zaberá model na akcelerátore, a RAM hosta (MiB) – zvlášť, nesčítavajú sa.
 
-    Unified memory (Apple): pamäť systému nad kľudovým stavom. Procesové metriky
-    (RSS, phys_footprint) tu nevidia váhy v GPU bufferoch namapovaných zo súboru
-    (overené 9. 12. 2026: footprint ~1,8 GB pri 5 GB modeli).
-    Samostatná GPU: RSS + VRAM procesov servera, inak RSS + VRAM karty nad idle.
+    Vracia (pamäť modelu, metóda, RAM hosta). Unified memory (Apple): pamäť systému
+    nad kľudovým stavom; procesové metriky (RSS, phys_footprint) nevidia váhy v GPU
+    bufferoch namapovaných zo súboru (overené 9. 12. 2026: footprint ~1,8 GB pri 5 GB
+    modeli), RAM hosta sa preto zvlášť neuvádza. Samostatná GPU: VRAM procesov servera
+    z NVML, inak VRAM karty nad idle; RAM hosta = RSS procesov servera. RSS obsahuje aj
+    stránky GGUF namapovaného cez mmap – počas načítania až veľkosť modelu, preto by
+    súčet RSS + VRAM model započítal dvakrát.
     """
+    def peak(values):
+        values = [v for v in values if v is not None]
+        return max(values) if values else None
     if unified:
         base = idle.get('idle_sys_mem_mb')
-        values = [number(r.get('sys_mem_mb')) for r in rows]
-        values = [v - base for v in values if v is not None] if base is not None else []
-        return (max(values), 'system_nad_idle') if values else (None, None)
-    best, methods = None, set()
-    for row in rows:
-        rss, vram = number(row.get('proc_rss_mb')), number(row.get('proc_gpu_mem_mb'))
-        method = 'rss+vram_procesu'
-        if vram is None and idle.get('idle_gpu_mem_mb') is not None and number(row.get('gpu_mem_mb')) is not None:
-            vram, method = number(row['gpu_mem_mb']) - idle['idle_gpu_mem_mb'], 'rss+vram_karty_nad_idle'
-        if rss is not None and vram is not None:
-            best = max(best, rss + vram) if best is not None else rss + vram
-            methods.add(method)
-    return best, '+'.join(sorted(methods)) or None
+        if base is None:
+            return None, None, None
+        value = peak(number(r.get('sys_mem_mb')) - base for r in rows if number(r.get('sys_mem_mb')) is not None)
+        return value, 'system_nad_idle' if value is not None else None, None
+    ram = peak(number(r.get('proc_rss_mb')) for r in rows)
+    vram = peak(number(r.get('proc_gpu_mem_mb')) for r in rows)
+    if vram is not None:
+        return vram, 'vram_procesu', ram
+    base = idle.get('idle_gpu_mem_mb')
+    if base is not None:
+        vram = peak(number(r.get('gpu_mem_mb')) - base for r in rows if number(r.get('gpu_mem_mb')) is not None)
+        if vram is not None:
+            return vram, 'vram_karty_nad_idle', ram
+    return None, None, ram
 
 
 def load_run(path):
@@ -349,22 +356,24 @@ def analyse_run(path):
         vals = [number(s.get(key)) for s in active]
         summary['max_' + key] = max((v for v in vals if v is not None), default=None)
     unified = str(platform.get('chip') or '').startswith('Apple')
-    summary['max_pamat_servera_mb'], summary['pamat_metoda'] = server_memory(active, idle, unified)
+    summary['pamat_modelu_mb'], summary['pamat_modelu_metoda'], summary['ram_hosta_mb'] = \
+        model_memory(active, idle, unified)
     # Hneď po načítaní (do konca warm-upu): najbližšie k baseline, najmenej ovplyvnené
     # driftom pamäte macOS počas dlhého behu (v 14-min behoch kolísanie až ~2 GB).
     phases = meta.get('phases', {})
     a, b = number(phases.get('load_end')), number(phases.get('warmup_end'))
     loaded = [r for r in samples if a is not None and b is not None
               and number(r.get('t')) is not None and a <= number(r['t']) <= b]
-    summary['pamat_po_nacitani_mb'] = server_memory(loaded, idle, unified)[0]
+    summary['pamat_modelu_po_nacitani_mb'], _, summary['ram_hosta_po_nacitani_mb'] = \
+        model_memory(loaded, idle, unified)
     if unified and idle.get('idle_zdroj', '') and idle['idle_zdroj'] != 'faza_idle' \
-            and summary['max_pamat_servera_mb'] is not None:
+            and summary['pamat_modelu_mb'] is not None:
         warnings.append('Pamäť nad idle zo staršieho behu: baseline z jednej vzorky pred štartom, len orientačne')
     for key, idle_key in (('gpu_mem_mb', 'idle_gpu_mem_mb'), ('sys_mem_mb', 'idle_sys_mem_mb')):
         peak, base = summary['max_' + key], summary[idle_key]
         summary[f'max_{key}_nad_idle'] = peak - base if peak is not None and base is not None else None
-    if summary['max_pamat_servera_mb'] is None and active:
-        warnings.append('Pamäť servera nedostupná (chýba kľudový stav alebo VRAM procesu)')
+    if summary['pamat_modelu_mb'] is None and active:
+        warnings.append('Pamäť modelu nedostupná (chýba kľudový stav alebo VRAM procesu)')
     summary['upozornenia'] = '; '.join(warnings)
     if is_sql:
         summary['presnost_execution'] = ratio(strict, n) if evaluation_ok else None
@@ -423,8 +432,8 @@ def aggregate(runs):
                                                    if baseline.get(r['question_id']) != r.get('raw_response')})
         for metric in ('cas_na_otazku_s', 'cas_na_spravnu_striktne_s', 'cas_na_spravnu_normalizovane_s',
                        'ttft_median_s', 'generovanie_tok_s', 'energia_na_spravnu_striktne_J',
-                       'energia_nad_idle_na_spravnu_striktne_J', 'max_pamat_servera_mb',
-                       'pamat_po_nacitani_mb'):
+                       'energia_nad_idle_na_spravnu_striktne_J', 'pamat_modelu_mb',
+                       'pamat_modelu_po_nacitani_mb', 'ram_hosta_mb'):
             values = [s[metric] for _, s, _ in group if s[metric] is not None]
             row[metric + '_n'] = len(values)
             row[metric + '_priemer'] = statistics.mean(values) if values else None
@@ -514,12 +523,13 @@ def main():
              'Chýbajúce meranie nie je nula. Powermetrics a NVML majú rozdielny rozsah merania; '
              'powermetrics poskytuje priemer za interval a jeho čas tu označuje prijatie vzorky. '
              'Pamäť je maximum zachytených vzoriek počas požiadaviek; riedky monitoring môže minúť špičky.', '',
-             'Hlavné metriky porovnania: rýchlosť generovania (tok/s), pamäť servera a energia. '
-             'Pamäť servera: Apple (unified memory) = maximum pamäte systému nad kľudovým stavom pred štartom '
-             'servera, lebo RSS ani phys_footprint nevidia váhy v GPU bufferoch namapovaných zo súboru; '
-             'NVIDIA = RSS + VRAM procesov servera z NVML (inak RSS + VRAM karty nad idle). '
+             'Hlavné metriky porovnania: rýchlosť generovania (tok/s), pamäť modelu a energia. '
+             'Pamäť modelu: NVIDIA = maximum VRAM procesov servera z NVML (inak VRAM karty nad idle), vrátane CUDA kontextu a KV cache; '
+             'Apple (unified memory) = maximum pamäte systému nad kľudovým stavom pred štartom servera, lebo RSS ani '
+             'phys_footprint nevidia váhy v GPU bufferoch namapovaných zo súboru. RAM hosta (len NVIDIA) = maximum RSS procesov '
+             'servera počas požiadaviek; obsahuje aj stránky GGUF namapovaného cez mmap, preto sa s VRAM nesčítava. '
              'Mac je citlivejší na ostatné aplikácie a drift pamäte macOS počas dlhého behu, preto sa uvádza aj '
-             'pamäť po načítaní (maximum od načítania po koniec warm-upu, najbližšie k baseline). vLLM si VRAM alokuje vopred, '
+             'pamäť modelu po načítaní (maximum od načítania po koniec warm-upu, najbližšie k baseline). vLLM si VRAM alokuje vopred, '
              'jeho hodnota zodpovedá nastaveniu gpu-memory-utilization, nie potrebe modelu. '
              'Energia na NVIDIA z kumulatívneho počítadla NVML, inak integráciou výkonu. '
              'Idle = medián/priemer počas 5 s pred štartom servera (staršie behy: jedna vzorka pred štartom, '
@@ -527,12 +537,12 @@ def main():
              'energiu preto porovnávať v rámci platformy.', '',
              'Tok/s = súčet (výstupné tokeny − 1) / súčet (čas − TTFT), len s tokenmi zo servera; '
              'počty streamovaných správ nie sú tokeny. Je to klientsky odhad, nie čistá rýchlosť enginu.', '',
-             '| Beh | Dataset | Metrika | Stav | Pokusy | Striktne / execution | Normalizované / execution | s/správnu | s/správnu norm. | Gen. tok/s | Pamäť servera MiB | J/správnu | J/správnu nad idle |',
-             '|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
+             '| Beh | Dataset | Metrika | Stav | Pokusy | Striktne / execution | Normalizované / execution | s/správnu | s/správnu norm. | Gen. tok/s | Pamäť modelu MiB | RAM hosta MiB | J/správnu | J/správnu nad idle |',
+             '|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
     for _, s, _, _ in runs:
         fields = ('beh', 'dataset', 'metrika', 'stav', 'pokusy', 'spravne_striktne', 'spravne_normalizovane',
                   'cas_na_spravnu_striktne_s', 'cas_na_spravnu_normalizovane_s', 'generovanie_tok_s',
-                  'max_pamat_servera_mb', 'energia_na_spravnu_striktne_J',
+                  'pamat_modelu_mb', 'ram_hosta_mb', 'energia_na_spravnu_striktne_J',
                   'energia_nad_idle_na_spravnu_striktne_J')
         lines.append('| ' + ' | '.join(display(s[k]) for k in fields) + ' |')
     lines += ['', 'Opakovania: priemer a výberová smerodajná odchýlka časov; presnosť z prvého behu. '

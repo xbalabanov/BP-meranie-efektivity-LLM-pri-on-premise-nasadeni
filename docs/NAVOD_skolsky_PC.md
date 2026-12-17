@@ -229,12 +229,12 @@ llama.cpp a Ollama). Skontrolovať:
 - [ ] „ukončenie a uvoľnenie modelu overené“ po každom behu,
 - [ ] po behu llama.cpp je port 8080 voľný a VRAM na GPU 0 klesne späť.
 - [ ] v `monitor.csv` sú vyplnené `proc_gpu_mem_mb` (VRAM procesu servera) a `gpu_energy_j`
-      (počítadlo energie); v súhrne `pamat_metoda = rss+vram_procesu` a
+      (počítadlo energie); v súhrne `pamat_modelu_metoda = vram_procesu` a
       `energia_metoda = nvml_pocitadlo`. Ak `proc_gpu_mem_mb` ostane prázdne, ovládač
       nehlási VRAM po procesoch – pošli mi to.
 
-Hlavné metriky porovnania sú rýchlosť generovania (tok/s), pamäť servera (RSS + VRAM
-procesu) a energia (v rámci platformy, aj nad kľudovým stavom). Pred štartom každého
+Hlavné metriky porovnania sú rýchlosť generovania (tok/s), pamäť modelu (VRAM procesov
+servera; RAM hosta = RSS sa uvádza zvlášť a nesčítava sa) a energia (v rámci platformy, aj nad kľudovým stavom). Pred štartom každého
 servera sa 5 s meria kľudový stav (`--idle_baseline`), preto je každý beh o 5 s dlhší.
 
 Výstup pošli sem, skontrolujem ho.
