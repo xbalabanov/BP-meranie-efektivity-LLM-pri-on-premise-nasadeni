@@ -1,0 +1,54 @@
+{
+  "series_id": "seria_2026-12-14_193139_6ffaa6",
+  "started_at": "2026-12-14T19:31:39+01:00",
+  "status": "completed",
+  "mode": "benchmark",
+  "sample_seed": null,
+  "steps": [
+    {
+      "name": "benchmark",
+      "block": "pilot",
+      "variant": null,
+      "command": [
+        "/home/mbalabanov/BP/.venv/bin/python",
+        "/home/mbalabanov/BP/skripty/compare_frameworks.py",
+        "--config",
+        "/home/mbalabanov/BP/vysledky/seria_2026-12-14_193139_6ffaa6/config.json",
+        "--data",
+        "/home/mbalabanov/BP/data/finqa/test.json",
+        "--n",
+        "100",
+        "--outdir",
+        "/home/mbalabanov/BP/vysledky/seria_2026-12-14_193139_6ffaa6/behy",
+        "--quiet",
+        "--max_tokens",
+        "2048",
+        "--sample",
+        "/home/mbalabanov/BP/data/vzorky/finqa_200.json",
+        "--only",
+        "llama.cpp,vllm",
+        "--reps",
+        "3",
+        "--note",
+        "standardny benchmark"
+      ],
+      "expected_runs": 6,
+      "status": "completed",
+      "runs": [
+        "2026-12-14_193139_rtx4090-gpu0_llama.cpp_gemma4-26b-a4b_Q4_K_M_cot_r1",
+        "2026-12-14_193807_rtx4090-gpu0_vllm_gemma4-26b-a4b_AWQ-4bit_cot_r1",
+        "2026-12-14_194435_rtx4090-gpu0_vllm_gemma4-26b-a4b_AWQ-4bit_cot_r2",
+        "2026-12-14_195046_rtx4090-gpu0_llama.cpp_gemma4-26b-a4b_Q4_K_M_cot_r2",
+        "2026-12-14_195711_rtx4090-gpu0_llama.cpp_gemma4-26b-a4b_Q4_K_M_cot_r3",
+        "2026-12-14_200337_rtx4090-gpu0_vllm_gemma4-26b-a4b_AWQ-4bit_cot_r3"
+      ],
+      "started_at": "2026-12-14T19:31:39+01:00",
+      "returncode": 0,
+      "finished_at": "2026-12-14T20:09:56+01:00",
+      "problems": []
+    }
+  ],
+  "analysis_dir": "/home/mbalabanov/BP/analyza_out/seria_2026-12-14_193139_6ffaa6",
+  "analysis_status": "completed",
+  "finished_at": "2026-12-14T20:09:56+01:00"
+}
