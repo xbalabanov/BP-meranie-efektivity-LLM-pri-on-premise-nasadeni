@@ -120,7 +120,7 @@ def format_table(table):
     for row in table:
         cells = []
         for cell in row:
-            cells.append(str(cell).strip())
+            cells.append(str(cell))
         lines.append(" | ".join(cells))
     return "\n".join(lines)
 
@@ -155,10 +155,10 @@ def question_category(item):
     program = item["qa"].get("program", "")
 
     # Najde nazvy operacii, teda slova pred zatvorkou, napr. ["divide", "subtract"]
-    ops = re.findall(r"(\w+)\s*\(", program)
+    ops = re.findall(r"([a-z_]+)\(", program)
 
     if len(ops) == 0:
-        return {"category": "unknown"}
+        category = "unknown"
     elif ops[-1].startswith("table_"):
         category = "table_agg"
     else:
