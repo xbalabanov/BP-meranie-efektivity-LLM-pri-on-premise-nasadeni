@@ -4,47 +4,84 @@ import math
 import re
 
 SCORING_VERSION = "2.0"
-# Accept formatting, but never extract an arbitrary number from an explanation.
 NUMBER = r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 ANSWER = re.compile(rf"\$?\s*({NUMBER})\s*(%)?\.?", re.I)
 
 
 def parse_answer(text, variant="cot"):
+    """Z odpovede modelu vyberie výsledok. Vrati dvojicu (výsledok, stav)"""
+
+    # * a ` su iba formatovanie .md suborov, ostranme ich
     text = (text or "").strip().replace("**", "").replace("`", "")
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if not lines:
+
+    # Nechame iba neprazdne riadky
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line:
+            lines.append(line)
+    if len(lines) == 0:
         return None, "empty"
+
+    # Vysledok hladame na poslednom riadku v tvare "Final answer: X"
     final = re.fullmatch(r"final answer\s*:\s*(.+)", lines[-1], re.I)
-    if variant == "cot" and not final:
+
+    if final:
+        value = final.group(1)
+        status = "final_answer"
+    elif variant == "cot":
+        # Cislo z vysvetlenia neberieme, ale ak tam nie je ani riadok s Final answer, vratime chybu
         return None, "missing_final_answer"
-    value = final.group(1) if final else text
+    else:
+        value = text
+        status = "bare_answer"
+
     if re.fullmatch(r"(?:yes|no)\.?", value, re.I):
-        return value.lower().rstrip("."), "final_answer" if final else "bare_answer"
+        return value.lower().rstrip("."), status
+
     match = ANSWER.fullmatch(value)
     if not match:
         return None, "invalid_answer"
-    number = float(match.group(1).replace(",", ""))
+    number = float(
+        match.group(1).replace(",", "")
+    )  # Odstranenie tisicovych oddelovacov
     if not math.isfinite(number):
         return None, "nonfinite"
-    return number, "final_answer" if final else "bare_answer"
+
+    return number, status
 
 
 def numeric_match(pred, gold, scaled=False):
+    """Porovnava odpoved modelu so spravnou odpovedou, povolena odchylka je 1%"""
     if pred is None or gold is None:
         return False
+
+    # Odpovede typu yes/no porovnavame ako text
     if isinstance(pred, str) or isinstance(gold, str):
         return str(pred).strip().lower() == str(gold).strip().lower()
+
     if not math.isfinite(pred) or not math.isfinite(gold):
         return False
-    candidates = (gold, gold * 100, gold / 100) if scaled else (gold,)
-    return any(
-        abs(pred - value) <= (abs(value) * 0.01 if value else 1e-6)
-        for value in candidates
-    )
+
+    # Normalizovane skore uzna aj zamenu percent a desatineho cisla
+    candidates = [gold]
+    if scaled:
+        candidates.append(gold / 100)
+        candidates.append(gold * 100)
+
+    for value in candidates:
+        if value == 0:
+            tollerance = 1e-6  # 1% z nuly je 0, preto mala pevna odchylka
+        else:
+            tollerance = abs(value) * 0.01
+        if abs(pred - value) <= tollerance:
+            return True
+    return False
 
 
 def evaluate(text, gold, variant="cot"):
     pred, status = parse_answer(text, variant)
+    # strict = presny format podla zadania, normalised = akceptuje aj percenta/desatinne cisla
     strict = numeric_match(pred, gold)
     normalised = numeric_match(pred, gold, scaled=True)
     valid_format = pred is not None and (variant == "cot" or status == "bare_answer")
@@ -77,11 +114,15 @@ PROMPTS = {
 }
 
 
-# ======================================================================
-# FinQA: prompt a vyhodnotenie (rovnaké ako vo finqa_test.py)
-# ======================================================================
 def format_table(table):
-    return "\n".join(" | ".join(str(c) for c in row) for row in table)
+    """Prevedie tabulku na text, riadky oddelene novym riadkom, stlpce oddelene ' | '."""
+    lines = []
+    for row in table:
+        cells = []
+        for cell in row:
+            cells.append(str(cell).strip())
+        lines.append(" | ".join(cells))
+    return "\n".join(lines)
 
 
 def build_prompt(item):
@@ -110,13 +151,37 @@ def question_category(item):
     category = typ poslednej operácie, steps = počet operácií,
     evidence = odkiaľ sú čísla (table / text / table+text podľa qa.gold_inds).
     analyza.py to vie prepočítať z datasetu podľa question_id."""
-    ops = re.findall(r"([a-z_]+)\(", item["qa"].get("program", ""))
-    last = ops[-1] if ops else None
-    if last is None:
-        cat = "unknown"
-    elif last.startswith("table_"):
-        cat = "table_agg"
+
+    program = item["qa"].get("program", "")
+
+    # Najde nazvy operacii, teda slova pred zatvorkou, napr. ["divide", "subtract"]
+    ops = re.findall(r"(\w+)\s*\(", program)
+
+    if len(ops) == 0:
+        return {"category": "unknown"}
+    elif ops[-1].startswith("table_"):
+        category = "table_agg"
     else:
-        cat = OP_CATEGORY.get(last, "other")
-    kinds = sorted({k.split("_")[0] for k in (item["qa"].get("gold_inds") or {})})
-    return {"category": cat, "steps": len(ops), "evidence": "+".join(kinds) or None}
+        category = OP_CATEGORY.get(ops[-1], "other")
+
+    # Kluce maju tvar "table_1" alebo "text_2", chceme iba "table" alebo "text"
+    gold_inds = item["qa"].get("gold_inds")
+    if gold_inds is None:
+        gold_inds = {}
+
+    kinds = []
+    for key in gold_inds.keys():
+        kind = key.split("_")[0]
+        if kind not in kinds:
+            kinds.append(kind)
+    kinds.sort()
+
+    evidence = None
+    if len(kinds) > 0:
+        evidence = "+".join(kinds)
+
+    return {
+        "category": category,
+        "steps": len(ops),
+        "evidence": evidence,
+    }
