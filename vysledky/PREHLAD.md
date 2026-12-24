@@ -1,17 +1,38 @@
 # Prehľad sérií meraní
 
 Ktorá séria je finálna, ktorá pilot a ktorá diagnostika. Surové dáta v `vysledky/` sa nemenia;
-analýza každej série je v `analyza_out/<séria>/`. Stav k 14. 12. 2026.
+analýza každej série je v `analyza_out/<séria>/`. Stav k 18. 12. 2026.
 
 Model, ak nie je uvedený inak: Gemma 4 E4B (GGUF Q4_K_M; MLX-LM `mlx-community/gemma-4-e4b-it-4bit`,
 vLLM BF16 `google/gemma-4-E4B-it`). Mac = MacBook Pro M5 16 GB, PC = RTX 4090 (GPU 0) na `csi-compute-1`.
 
 ## Finálne – použiť v práci
 
+### PC, finálna sada 17.–18. 12. 2026 (200 otázok, `--reps 3`, jeden kód, jedna noc 23:01–07:01)
+
+Správne odpovede (striktne) v opakovaniach r1 / r2 / r3; llama.cpp a Ollama sú vo všetkých opakovaniach zhodné byte po byte.
+
+| Séria | Dataset | Model | Frameworky: správne |
+|---|---|---|---|
+| `seria_2026-12-18_051934_48e5d5` | FinQA | Gemma 4 E4B | llama.cpp 155, Ollama 152, vLLM BF16 160 |
+| `seria_2026-12-18_062449_3a9019` | BookSQL | Gemma 4 E4B | llama.cpp 43, Ollama 41, vLLM BF16 51 |
+| `seria_2026-12-17_230138_46a4be` | FinQA | Qwen3.5-9B | llama.cpp 160, Ollama 158, vLLM FP8 155 |
+| `seria_2026-12-18_004307_fa3e45` | BookSQL | Qwen3.5-9B | llama.cpp 39, Ollama 40, vLLM FP8 38 |
+| `seria_2026-12-18_011124_6cec8a` | FinQA | Gemma 4 26B A4B | llama.cpp 164, vLLM AWQ 161/161/161 (texty sa líšia) |
+| `seria_2026-12-18_015003_70517e` | BookSQL | Gemma 4 26B A4B | llama.cpp 61, vLLM AWQ 47/51/47 |
+| `seria_2026-12-18_020401_82572a` | FinQA | Qwen3.6-35B-A3B | llama.cpp 161 |
+| `seria_2026-12-18_022259_ade3f2` | BookSQL | Qwen3.6-35B-A3B | llama.cpp 62 |
+| `seria_2026-12-18_022952_a0108b` | FinQA | Qwen3.6-27B | llama.cpp 160 |
+| `seria_2026-12-18_035157_f48430` | BookSQL | Qwen3.6-27B | llama.cpp 65 |
+| `seria_2026-12-18_041005_1e76f2` | FinQA | Gemma 4 31B | llama.cpp 165 |
+| `seria_2026-12-18_050313_ebfa7b` | BookSQL | Gemma 4 31B | llama.cpp 70 |
+
+### Staršie finálne série
+
 | Séria | Platforma | Dataset | Obsah | Poznámka |
 |---|---|---|---|---|
-| `seria_2026-12-13_193035_f58b42` | PC | FinQA 200 | llama.cpp, Ollama, vLLM × 2 opak. | 155 / 152 / 160 správnych; r1 = r2 |
-| `seria_2026-12-13_190632_3515da` | PC | BookSQL 200 | llama.cpp, Ollama, vLLM × 2 opak. | 43 / 41 / 51 správnych; r1 = r2 |
+| `seria_2026-12-13_193035_f58b42` | PC | FinQA 200 | llama.cpp, Ollama, vLLM × 2 opak. | 155 / 152 / 160 správnych; r1 = r2; 18. 12. zopakované s rovnakým výsledkom (`48e5d5`) |
+| `seria_2026-12-13_190632_3515da` | PC | BookSQL 200 | llama.cpp, Ollama, vLLM × 2 opak. | 43 / 41 / 51 správnych; r1 = r2; 18. 12. zopakované s rovnakým výsledkom (`3a9019`) |
 | `seria_2026-11-10_005425_2ffc40` | Mac | FinQA 100 | llama.cpp, Ollama, LM Studio, MLX-LM × 3 opak. | porovnanie frameworkov na 100 otázkach; LM Studio ešte s predvoleným repeat penalty 1.1 |
 
 PC série z 12. 12. (`155336_c3327f` FinQA, `164457_d2d7cb` BookSQL) majú rovnaký kód aj odpovede ako finálne;
@@ -88,6 +109,7 @@ Overujú len spustenie, zápis, senzory a vypnutý reasoning; presnosť ani výk
 | `seria_2026-11-10_004838_8d0309` | prerušená po 22 otázkach llama.cpp; nemiešať s `2ffc40` |
 | `seria_2026-11-26_222305_bf8ad0` | prerušená (PC, Ollama) |
 | `seria_2026-12-09_134643_1bddca` | MLX-LM zlyhal (pokazený `.venv` po presune projektu) |
+| `seria_2026-12-17_230037_6a9644`, `…_230054_d7950c`, `…_230102_591999` | PC, falošné štarty pred finálnou sadou (prerušené ručne, 0–1 beh) |
 
 ## Súbory priamo v `analyza_out/`
 

@@ -10,7 +10,7 @@ from statistics import mean, stdev
 
 
 FRAMEWORKS = {'llama.cpp': 'llama.cpp', 'ollama': 'Ollama',
-              'lmstudio': 'LM Studio', 'mlx-lm': 'MLX-LM'}
+              'lmstudio': 'LM Studio', 'mlx-lm': 'MLX-LM', 'vllm': 'vLLM'}
 COLORS = ('#245785', '#a84e16', '#177362', '#73519b')
 STRICT = '#245785'
 NORMALIZED = '#d28d35'
@@ -260,8 +260,9 @@ def render(plt, directory, out):
 
 # --- Porovnanie viacerých sérií (modely × frameworky × datasety) ---------------------------------
 
-MODELS = {'gemma4-e4b': 'Gemma 4 E4B', 'qwen3.5-9b': 'Qwen3.5 9B'}
-MODEL_COLORS = ('#245785', '#a84e16', '#177362', '#73519b')
+MODELS = {'gemma4-e4b': 'Gemma 4 E4B', 'qwen3.5-9b': 'Qwen3.5 9B', 'gemma4-26b-a4b': 'Gemma 4 26B A4B',
+          'qwen3.6-35b-a3b': 'Qwen3.6 35B A3B', 'qwen3.6-27b': 'Qwen3.6 27B', 'gemma4-31b': 'Gemma 4 31B'}
+MODEL_COLORS = ('#245785', '#a84e16', '#177362', '#73519b', '#b3364a', '#6b7280')
 MARKERS = ('o', 's', 'D', '^', 'v', 'P')
 DATASETS = {'finqa': 'FinQA', 'booksql': 'BookSQL'}
 METRIC_NAMES = {'finqa': 'striktná presnosť', 'booksql': 'execution accuracy'}
