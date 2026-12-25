@@ -70,9 +70,8 @@ Vo všetkých príkazoch použiť ten istý zvolený referenčný dátum:
 ```
 
 Na Macu quick aj benchmark používajú energiu, vyžadujú napájanie a môžu vyžiadať
-sudo. Výstupný limit je 2048 tokenov. Režim full zostáva dostupný aj s kontrolou
-réžie. `--resume <priečinok série>` preberá pôvodnú databázu, dátum aj SQL limity.
-Ako pri FinQA, neúplný blok sa opakuje celý; staré surové behy zostávajú zachované.
+sudo. Výstupný limit je 2048 tokenov. `--resume <priečinok série>` preberá pôvodnú databázu, dátum aj SQL limity.
+Ako pri FinQA, neúplná séria sa zopakuje celá; staré surové behy zostávajú zachované.
 
 ## Skóre a náklady
 
@@ -122,7 +121,7 @@ Val obsahuje iba úrovne medium a hard (žiadne easy).
 - **Filter vzorky:** použijú sa iba otázky, ktorých (normalizovaná) referencia vráti
   neprázdny a nie úplne NULL výsledok. Prázdna referencia by uznala aj mnohé nesprávne
   dotazy. Benchmark: celé val sa zamieša so seedom 42 a vezme sa prvých `n`
-  informatívnych otázok; quick/full: prvých `n` informatívnych v poradí súboru.
+  informatívnych otázok; quick: prvých `n` informatívnych v poradí súboru.
   Počty vynechaných podľa dôvodu sú v `seria.json` (`sample_selection`) a v
   `run.json` (`dataset.selection`). Explicitná `--sample` s neinformatívnou otázkou
   sa odmietne ešte pred načítaním modelov.
@@ -142,8 +141,8 @@ Funkcie random/randomblob a timezone modifikátory localtime/utc sa nepovoľujú
 Časové funkcie používajú pevný dátum o 00:00:00 UTC. Databáza musí byť uzavretý
 snapshot bez WAL súboru. Hash databázy, schéma a SQLite verzia sú v run.json.
 
-Výstupy analýzy: `suhrn.csv`, `audit_odpovedi.csv`, `opakovania.csv`, `kategorie.csv`
-a `suhrn.md`. Stĺpec `presnost_execution` a `metrika=local_execution` označujú
+Výstupy analýzy: `suhrn.csv`, `audit_odpovedi.csv`, `opakovania.csv` a `kategorie.csv`.
+Stĺpec `presnost_execution` a `metrika=local_execution` označujú
 BookSQL. Historické stĺpce striktne/normalizované obsahujú pre BookSQL rovnaké
 execution skóre pre kompatibilitu. Datasety nepoolovať. `grafy.py` s jednou sériou kreslí len FinQA. Pri viacerých
 sériách (`grafy.py <analyza_A> <analyza_B> ...`) vytvorí spoločné porovnanie, kde má

@@ -18,7 +18,7 @@ Konfigurácia sa vyberie automaticky podľa OS. Prehľad uložených sérií (fi
 
 ```
 skripty/
-  spusti_merania.py     séria meraní: quick / benchmark / full, kontrola prostredia, analýza na konci
+  spusti_merania.py     séria meraní: quick / benchmark, kontrola prostredia, analýza na konci
   compare_frameworks.py jeden beh = framework × opakovanie (run_one, main)
   meranie/              pomocne, konfiguracia, klienti (OpenAI/Ollama streaming), monitor (senzory),
                         servery (štart, zastavenie, overené uvoľnenie), metadata (run.json)
@@ -27,7 +27,6 @@ skripty/
   grafy.py              grafy jednej série alebo porovnanie viacerých
   zhoda_odpovedi.py     zhoda odpovedí dvoch behov + McNemar; --matica pre všetky dvojice
   rozsir_vzorku.py      pevné vzorky v data/vzorky/
-  monitor_profile.py    réžia monitoringu bez modelu
 config/                 frameworks_mac.json, frameworks_mac_qwen.json, frameworks_linux.json;
                         diagnostika/ = jednorazové diagnostické konfigurácie
 data/finqa/             FinQA (MIT, github.com/czyssrs/FinQA) – v gite
