@@ -5,9 +5,7 @@ import json
 import os
 import platform
 import re
-import shlex
 import socket
-import subprocess
 import sys
 
 from meranie.pomocne import ROOT, file_sha256, http_json, sh, slug
@@ -18,7 +16,73 @@ from meranie.servery import is_up
 # ======================================================================
 
 
+def add_mac_info(info):
+    """Doplni udaje o macu"""
+    info["os"] = f"macOS {sh('sw_vers -productVersion')} ({platform.machine()})"
+    info["chip"] = sh("sysctl -n machdep.cpu.brand_string")
+    info["gpu"] = info["chip"]  # zjednotená pamäť, GPU je súčasť čipu
+
+    memory = sh("sysctl -n hw.memsize")
+    if memory and memory.isdigit():
+        info["ram_gb"] = round(int(memory) / 2**30, 1)  # bajty na GB
+
+    # Napájanie zapisujeme, lebo na batérii môže byť Mac pomalší.
+    battery = sh("pmset -g batt") or ""
+    if "AC Power" in battery:
+        info["power_source"] = "AC"
+    elif "Battery Power" in battery:
+        info["power_source"] = "battery"
+
+    info["battery_pct"] = None
+    match = re.search(r"(\d+)%", battery)
+    if match:
+        info["battery_pct"] = int(match.group(1))
+
+
+def linux_cpu_name():
+    """Názov procesora z /proc/cpuinfo."""
+    try:
+        with open("/proc/cpuinfo") as file:
+            for line in file:
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    except Exception:
+        pass  # súbor sa nedá prečítať, skúsime náhradný spôsob
+    return platform.processor() or None
+
+
+def add_linux_info(info):
+    """Doplní procesor a RAM na Linuxe."""
+    info["chip"] = linux_cpu_name()
+    try:
+        import psutil  # nepovinná knižnica, nemusí byť nainštalovaná
+
+        info["ram_gb"] = round(psutil.virtual_memory().total / 2**30, 1)
+    except ImportError:
+        pass
+
+
+def add_nvidia_info(info):
+    """Doplní údaje o grafickej karte NVIDIA, ak v počítači je."""
+    output = sh(
+        "nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits"
+    )
+    if not output or "," not in output:
+        return
+
+    # Každá karta má vlastný riadok, berieme prvú (GPU 0).
+    parts = output.splitlines()[0].split(",")
+    info["gpu"] = parts[0].strip()
+    info["vram_gb"] = round(float(parts[1]) / 1024, 1)  # MB na GB
+    info["driver"] = parts[2].strip()
+
+    match = re.search(r"CUDA Version:\s*([\d.]+)", sh("nvidia-smi") or "")
+    if match:
+        info["cuda"] = match.group(1)
+
+
 def platform_info():
+    """Údaje o počítači, na ktorom meranie beží."""
     info = {
         "hostname": socket.gethostname(),
         "os": platform.platform(),
@@ -31,43 +95,13 @@ def platform_info():
         "cuda": None,
         "power_source": None,
     }
-    if sys.platform == "darwin":
-        info["os"] = f"macOS {sh('sw_vers -productVersion')} ({platform.machine()})"
-        info["chip"] = sh("sysctl -n machdep.cpu.brand_string")
-        info["gpu"] = info["chip"]  # zjednotená pamäť – GPU je súčasť čipu
-        mem = sh("sysctl -n hw.memsize")
-        info["ram_gb"] = round(int(mem) / 2**30, 1) if mem and mem.isdigit() else None
-        batt = sh("pmset -g batt") or ""
-        info["power_source"] = (
-            "AC"
-            if "AC Power" in batt
-            else "battery" if "Battery Power" in batt else None
-        )
-        m = re.search(r"(\d+)%", batt)
-        info["battery_pct"] = int(m.group(1)) if m else None
-    else:
-        try:
-            info["chip"] = next(
-                l.split(":", 1)[1].strip()
-                for l in open("/proc/cpuinfo")
-                if l.startswith("model name")
-            )
-        except Exception:
-            info["chip"] = platform.processor() or None
-        try:
-            import psutil
 
-            info["ram_gb"] = round(psutil.virtual_memory().total / 2**30, 1)
-        except ImportError:
-            pass
-    nv = sh(
-        "nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits"
-    )
-    if nv and "," in nv:
-        name, mem, drv = [x.strip() for x in nv.splitlines()[0].split(",")[:3]]
-        info.update(gpu=name, vram_gb=round(float(mem) / 1024, 1), driver=drv)
-        m = re.search(r"CUDA Version:\s*([\d.]+)", sh("nvidia-smi") or "")
-        info["cuda"] = m.group(1) if m else None
+    if sys.platform == "darwin":
+        add_mac_info(info)
+    else:
+        add_linux_info(info)
+    add_nvidia_info(info)
+
     return info
 
 
@@ -88,72 +122,138 @@ MERANY_KOD = ("skripty/compare_frameworks.py", "skripty/meranie", "skripty/datas
 def code_files():
     """Relatívne cesty všetkých .py súborov meraného kódu, zoradené."""
     files = []
+
     for entry in MERANY_KOD:
         path = os.path.join(ROOT, entry)
+
         if os.path.isdir(path):
-            files += sorted(
-                f"{entry}/{name}" for name in os.listdir(path) if name.endswith(".py")
-            )
+            # Zoradenie je dolezite, ine poradie by davalo iny hash
+            for name in sorted(os.listdir(path)):
+                if name.endswith(".py"):
+                    files.append(f"{entry}/{name}")
         else:
             files.append(entry)
+
     return files
 
 
 def script_version():
-    files = {rel: file_sha256(os.path.join(ROOT, rel)) for rel in code_files()}
-    combined = "".join(f"{rel}\0{digest}\n" for rel, digest in files.items())
-    v = {
+    """Presná verzia kódu, ktorým sa meralo: hashe všetkých meraných súborov."""
+
+    files = {}
+    combined = ""
+
+    for name in code_files():
+        digest = file_sha256(os.path.join(ROOT, name))
+        files[name] = digest
+        combined += f"{name}\0{digest}\n"
+
+    return {
+        # Jeden hash za celý kód, podľa neho analýza páruje opakovania.
         "code_sha256": hashlib.sha256(combined.encode()).hexdigest(),
         "files": files,
         # pôvodné kľúče ostávajú kvôli porovnaniu so staršími behmi
         "sha256": files["skripty/compare_frameworks.py"],
         "scoring_sha256": files["skripty/datasety/finqa.py"],
         "booksql_sha256": files["skripty/datasety/booksql.py"],
-        "git_commit": None,
-        "git_dirty": None,
     }
-    q = shlex.quote(ROOT)
-    commit = sh(f"git -C {q} rev-parse HEAD")
-    if commit:
-        v["git_commit"] = commit
-        # dirty = neuložené zmeny v kóde alebo konfigurácii (nie nové výsledky)
-        v["git_dirty"] = bool(
-            subprocess.run(
-                f"git -C {q} status --porcelain -- skripty config",
-                shell=True,
-                capture_output=True,
-                text=True,
-            ).stdout.strip()
-        )
-    return v
+
+
+def user_home():
+    """Domovsky priecinok pouzivatela, aj ked je skript spusteny cez sudo"""
+
+    sudo_user = os.environ.get("SUDO_USER")
+    if sudo_user:
+        # Pri sudo by "~" ukazovalo na roota, modely ma ale povodny pouzivatel
+        return os.path.expanduser(f"~{sudo_user}")
+    return os.path.expanduser("~")
 
 
 def ollama_model_blob(name):
-    """Cesta ku GGUF súboru modelu v úložisku Ollamy (názov blobu = jeho sha256)."""
-    home = os.path.expanduser(
-        f"~{os.environ['SUDO_USER']}" if os.environ.get("SUDO_USER") else "~"
-    )
-    root = os.environ.get("OLLAMA_MODELS") or os.path.join(home, ".ollama", "models")
-    base, tag = name.rsplit(":", 1) if ":" in name.split("/")[-1] else (name, "latest")
+    """Cesta ku GGUF suboru modelu v ulozisku Ollamy (nazov bloku = jeho sha256)"""
+    root = os.environ.get("OLLAMA_MODELS")
+    if not root:
+        root = os.path.join(user_home(), ".ollama", "models")
+
+    # Nazov "model:tag" rozdelime. Dvojbodku hladame len za poslednym lomitkom, lebo moze byt aj v adrese servera
+    if ":" in name.split("/")[-1]:
+        base, tag = name.rsplit(":", 1)
+    else:
+        base = name
+        tag = "latest"
+
+    # Doplnime casti ktore Ollama v kratkom nazve vynechava
     parts = base.split("/")
     if len(parts) == 1:
         parts = ["registry.ollama.ai", "library"] + parts
     elif len(parts) == 2:
         parts = ["registry.ollama.ai"] + parts
+
+    # Manifest je zoznam suvorov z ktorych sa model sklada
+    manifest_path = os.path.join(root, "manifests", *parts, tag)
     try:
-        layers = json.load(open(os.path.join(root, "manifests", *parts, tag)))["layers"]
+        with open(manifest_path) as file:
+            layers = json.load(file)["layers"]
     except Exception:
         return None
+
     for layer in layers:
         if layer.get("mediaType") == "application/vnd.ollama.image.model":
             return os.path.join(root, "blobs", layer["digest"].replace(":", "-"))
     return None
 
 
+def add_ollama_details(fw, base, details):
+    """Doplni verziu Ollamy, detaily modelu a obsadenu pamat"""
+    version = http_json(base + "/api/version") or {}
+    details["version"] = version.get("version")
+
+    show = http_json(base + "/api/show", {"model": fw["model"]}) or {}
+    details["details"] = show.get("details")
+
+    running = http_json(base + "/api/ps") or {}
+    memory = []
+    for model in running.get("models", []):
+        memory.append(
+            {
+                "name": model.get("name"),
+                "size": model.get("size"),
+                "size_vram": model.get("size_vram"),
+                "context_length": model.get("context_length"),
+            }
+        )
+    if memory:
+        details["memory"] = memory
+
+    blob = ollama_model_blob(fw["model"])
+    if blob and os.path.isfile(blob):
+        details["file"] = blob
+        # Hash netreba pocitat z obsahu suboru, lebo Ollama ho uz pouziva ako nazov bloku
+        details["sha256"] = os.path.basename(blob).split("sha256-")[-1]
+
+
+def add_openai_details(fw, base, details):
+    """Doplni verziu a subor modelu pre llama.cpp, MLX-LM a podobne"""
+    # /props pozna iba llama.cpp a nie je pod adresou /v1.
+    props = http_json(re.sub(r"/v1$", "", base) + "/props") or {}
+    details["file"] = props.get("model_path")
+    if props.get("build_info"):
+        details["version"] = props["build_info"]
+
+    if not details["file"]:
+        # Ostatne frameworky (mlx-lm a pod.): model hladame v Hugging Face cache.
+        snapshot = hf_snapshot(fw["model"])
+        if snapshot:
+            details["file"] = snapshot["path"]
+            details["revision"] = snapshot["revision"]
+            details["size"] = snapshot["size"]
+
+
 def server_details(fw):
-    """Čo o sebe a modeli povie bežiaci server: verzia, súbor modelu, obsadená pamäť."""
+    """Co o sebe a modeli povie beziaci server: verzia, subor modelu a obsadenu pamat"""
     base = fw["base_url"].rstrip("/")
-    d = {
+
+    details = {
         "version": None,
         "file": None,
         "sha256": None,
@@ -162,74 +262,58 @@ def server_details(fw):
         "revision": None,
         "size": None,
     }
+
     if fw["api"] == "ollama":
-        d["version"] = (http_json(base + "/api/version") or {}).get("version")
-        show = http_json(base + "/api/show", {"model": fw["model"]}) or {}
-        d["details"] = show.get("details")
-        ps = http_json(base + "/api/ps") or {}
-        d["memory"] = [
-            {k: m.get(k) for k in ("name", "size", "size_vram", "context_length")}
-            for m in ps.get("models", [])
-        ] or None
-        blob = ollama_model_blob(fw["model"])
-        if blob and os.path.isfile(blob):
-            d["file"], d["sha256"] = blob, os.path.basename(blob).split("sha256-")[-1]
+        add_ollama_details(fw, base, details)
     else:
-        props = http_json(re.sub(r"/v1$", "", base) + "/props") or {}  # llama.cpp
-        d["file"] = props.get("model_path")
-        if props.get("build_info"):
-            d["version"] = props["build_info"]
-        if not d["file"]:
-            snap = hf_snapshot(fw["model"])  # mlx-lm a pod.
-            if snap:
-                d["file"], d["revision"], d["size"] = (
-                    snap["path"],
-                    snap["revision"],
-                    snap["size"],
-                )
-    return d
+        add_openai_details(fw, base, details)
+    return details
 
 
 def hf_snapshot(repo_id):
-    """Model stiahnutý z Hugging Face (napr. mlx-lm): priečinok v HF cache, commit
-    repozitára (= presná verzia váh) a veľkosť všetkých súborov. Inak None."""
+    """Model stiahnuty z Hugging Face(napr. mlx.lm). Priecinok v HF cache, commit repozitara a velkost vsetkych suborov. Inak None"""
+    # Názov repozitara ma tvar "autor/model". Existujuca cesta je lokalny model.
     if repo_id.count("/") != 1 or os.path.exists(repo_id):
         return None
-    home = os.path.expanduser(
-        f"~{os.environ['SUDO_USER']}" if os.environ.get("SUDO_USER") else "~"
-    )
-    hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
-        os.environ.get("HF_HOME") or os.path.join(home, ".cache", "huggingface"), "hub"
-    )
+
+    # Umiestnenie cache sa da zmenit dvomi premennymi prostredia
+    hub = os.environ.get("HF_HUB_CACHE")
+    if not hub:
+        hf_home = os.environ.get("HF_HOME")
+        if not hf_home:
+            hf_home = os.path.join(user_home(), ".cache", "huggingface")
+        hub = os.path.join(hf_home, "hub")
+
     repo_dir = os.path.join(hub, "models--" + repo_id.replace("/", "--"))
     try:
-        revision = open(os.path.join(repo_dir, "refs", "main")).read().strip()
+        with open(os.path.join(repo_dir, "refs", "main")) as file:
+            revision = file.read().strip()
     except OSError:
         return None
+
     path = os.path.join(repo_dir, "snapshots", revision)
+    if not os.path.isdir(path):
+        return None
+
+    # Scitame velkost suborov vo vsetkych podpriecinkoch
     size = 0
-    for dp, _, fs in os.walk(path):
-        for f in fs:
+    for folder, subfolders, names in os.walk(path):
+        for name in names:
             try:
-                size += os.path.getsize(os.path.join(dp, f))  # symlinky do blobs/
+                size += os.path.getsize(os.path.join(folder, name))
             except OSError:
-                pass
-    return (
-        {"path": path, "revision": revision, "size": size}
-        if os.path.isdir(path)
-        else None
-    )
+                pass  # odkaz na súbor, ktorý už neexistuje
+    return {"path": path, "revision": revision, "size": size}
 
 
 def model_already_loaded(fw):
-    """Ollama beží ako služba stále – rozhoduje, či je model v /api/ps.
-    Ostatné servery držia model, kým bežia – rozhoduje, či server už odpovedá."""
+    """Ollama bezi ako sluzba stale - rozhoduje, ci je model v /api/ps. Ostatne servery drzia model, kym bezia - rozhoduje, ci server uz odpoveda"""
     if fw["api"] == "ollama":
-        ps = http_json(fw["base_url"].rstrip("/") + "/api/ps") or {}
-        return any(
-            m.get("name") == fw["model"] or m.get("model") == fw["model"]
-            for m in ps.get("models", [])
-        )
+        running = http_json(fw["base_url"].rstrip("/") + "/api/ps") or {}
+        for model in running.get("models", []):
+            if model.get("name") == fw["model"] or model.get("model") == fw["model"]:
+                return True
+        return False
     if fw.get("start_mode") == "oneshot":
         return None  # HTTP služba môže bežať bez načítaného modelu (LM Studio).
     return is_up(fw)

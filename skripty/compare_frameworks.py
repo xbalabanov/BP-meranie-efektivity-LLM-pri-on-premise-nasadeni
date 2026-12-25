@@ -653,10 +653,6 @@ def main():
     plat = platform_info()
     plat["slug"] = args.platform or cfg.get("platform") or platform_slug(plat)
     script_ver = script_version()
-    if script_ver["git_dirty"]:
-        print(
-            "⚠ skripty/ alebo config/ majú necommitnuté zmeny – beh nebude presne reprodukovateľný"
-        )
 
     sudo_stop = threading.Event()
     if args.power and sys.platform == "darwin" and os.geteuid() != 0:
