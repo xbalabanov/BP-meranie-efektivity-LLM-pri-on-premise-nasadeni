@@ -152,10 +152,6 @@ def script_version():
         # Jeden hash za celý kód, podľa neho analýza páruje opakovania.
         "code_sha256": hashlib.sha256(combined.encode()).hexdigest(),
         "files": files,
-        # pôvodné kľúče ostávajú kvôli porovnaniu so staršími behmi
-        "sha256": files["skripty/compare_frameworks.py"],
-        "scoring_sha256": files["skripty/datasety/finqa.py"],
-        "booksql_sha256": files["skripty/datasety/booksql.py"],
     }
 
 

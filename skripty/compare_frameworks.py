@@ -15,7 +15,6 @@ Ukladajú sa len primárne dáta – tok/s, energiu a presnosť počíta až ana
 Zapisuje sa priebežne, takže aj prerušený beh nechá platné dáta (stav v run.json).
 
 Použitie:
-    python3 skripty/compare_frameworks.py --init      # vytvorí config (Mac: frameworks_mac.json) na úpravu
     python3 skripty/compare_frameworks.py --n 10      # všetky zapnuté frameworky, 3 opakovania
     python3 skripty/compare_frameworks.py --n 10 --only ollama --reps 1
     python3 skripty/compare_frameworks.py --n 10 --power      # Mac: raz sa spýta heslo pre powermetrics
@@ -52,7 +51,7 @@ from meranie.pomocne import (
     chown_to_sudo_user,
     rnd,
 )
-from meranie.konfiguracia import DEFAULT_CONFIG, default_config_path
+from meranie.konfiguracia import default_config_path
 from meranie.klienti import CLIENTS
 from meranie.monitor import Monitor, keep_sudo_alive
 from meranie.servery import (
@@ -168,7 +167,6 @@ def run_one(fw, rep, data, warm_item, args, cfg, plat, script_ver, ds_info):
             "thinking": False,
             "prompt_variant": args.prompt,
             "system_prompt": system,
-            "fewshot_k": 0,
             "concurrency": 1,
             "rep": rep,
             "reps": args.reps,
@@ -435,9 +433,6 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument(
-        "--init", action="store_true", help="vytvoriť konfiguráciu (--config) a skončiť"
-    )
-    ap.add_argument(
         "--config",
         default=default_config_path(),
         help="predvolene config/frameworks_mac.json na Macu, inak frameworks_linux.json",
@@ -555,22 +550,10 @@ def main():
     if args.no_monitor and args.power:
         ap.error("--no-monitor a --power sa nedajú kombinovať")
 
-    if args.init:
-        if os.path.exists(args.config):
-            print(f"{args.config} už existuje – nemením ho.")
-        else:
-            json.dump(
-                DEFAULT_CONFIG, open(args.config, "w"), indent=2, ensure_ascii=False
-            )
-            print(
-                f"Vytvorený {args.config} – uprav modely/príkazy a spusti bez --init."
-            )
-        return
-
-    cfg = DEFAULT_CONFIG
-    if os.path.exists(args.config):
-        with open(args.config) as f:
-            cfg = json.load(f)
+    if not os.path.exists(args.config):
+        ap.error(f"konfigurácia {args.config} neexistuje")
+    with open(args.config) as f:
+        cfg = json.load(f)
     fws = [f for f in cfg["frameworks"] if f.get("enabled", True)]
     if args.only:
         wanted = {x.strip() for x in args.only.split(",")}
