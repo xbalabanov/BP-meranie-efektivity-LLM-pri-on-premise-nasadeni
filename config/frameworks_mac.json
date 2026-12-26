@@ -48,7 +48,7 @@
       "quant": "Q4_K_M",
       "start_cmd": "lms load gemma-4-e4b-it --identifier bp-gemma4-e4b --context-length 16384 --gpu max --parallel 1 -y && lms server start --port 1234",
       "stop_cmd": "lms server stop",
-      "version_cmd": "lms version",
+      "version_cmd": "echo $(lms --version), engine $(ls -t ~/.lmstudio/extensions/backends | grep llama.cpp | head -1)",
       "process_names": [
         "LM Studio",
         "Bionic",
