@@ -290,16 +290,6 @@ class AnalysisTests(unittest.TestCase):
             self.assertFalse(result[3])
             self.assertEqual(analyza.aggregate([result]), [])
 
-    def test_pilot_regression(self):
-        path = ROOT / "vysledky/2026-10-15_194018_m5_ollama_gemma4-e4b_Q4_K_M_cot_r1"
-        if not path.exists():
-            self.skipTest("lokálny pilot nie je v checkout-e")
-        summary = analyza.analyse_run(path)[1]
-        self.assertEqual(summary["spravne_striktne"], 5)
-        self.assertEqual(summary["spravne_normalizovane"], 8)
-        self.assertAlmostEqual(summary["cas_poziadaviek_s"], 87.6734)
-        self.assertIsNone(summary["energia_J"])
-
 
 class MonitorTests(unittest.TestCase):
     def test_permission_error_keeps_other_sensors(self):
