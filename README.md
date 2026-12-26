@@ -62,6 +62,18 @@ Frameworky bežia **postupne**: každý beh spustí vlastný server (studený š
 odmeria otázky a server zastaví. Ďalší framework začne až po overení, že model je z pamäte uvoľnený;
 inak sa séria zastaví. Už bežiaci samostatný llama.cpp/MLX server treba pred meraním ukončiť.
 
+## Zopakovanie merania na inom počítači
+
+Kód je rovnaký pre všetky počítače. Súbory v `config/` popisujú konkrétne zariadenie, preto v nich treba skontrolovať:
+
+- `model_file` (iba LM Studio): celá cesta k súboru GGUF, bez skratky `~`. Slúži na výpočet hashu modelu.
+- `base_url` a `start_cmd`: porty a príkazy na spustenie serverov.
+- `model`: názov modelu, ako ho pozná daný framework.
+
+Nastavenie sa overí najprv pomocou `--dry-run` (modely sa nespúšťajú) a potom krátkym testom `--mode quick`.
+Či sa použil rovnaký model, dáta a kód, ukážu hashe uložené v `run.json` každého behu.
+Presnosť by mala vyjsť podobne, časy a energia závisia od hardvéru a verzií frameworkov.
+
 ## Analýza
 
 ```bash
