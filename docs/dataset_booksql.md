@@ -141,9 +141,8 @@ snapshot bez WAL súboru. Hash databázy, schéma a SQLite verzia sú v run.json
 Výstupy analýzy: `suhrn.csv`, `audit_odpovedi.csv`, `opakovania.csv` a `kategorie.csv`.
 Stĺpec `presnost_execution` a `metrika=local_execution` označujú
 BookSQL. Historické stĺpce striktne/normalizované obsahujú pre BookSQL rovnaké
-execution skóre pre kompatibilitu. Datasety nepoolovať. `grafy.py` s jednou sériou kreslí len FinQA. Pri viacerých
-sériách (`grafy.py <analyza_A> <analyza_B> ...`) vytvorí spoločné porovnanie, kde má
-FinQA aj BookSQL vlastný panel s vlastnou metrikou (striktná presnosť / execution accuracy).
+execution skóre pre kompatibilitu. Datasety nepoolovať. `grafy.py` kreslí FinQA a BookSQL oddelene
+a nikdy z nich nepočíta spoločný priemer.
 
 ## Overenie implementácie
 

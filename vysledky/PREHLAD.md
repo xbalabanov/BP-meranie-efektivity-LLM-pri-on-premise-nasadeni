@@ -25,4 +25,18 @@ opakovaniami nemenili. Hodnoty x/y/z sú jednotlivé opakovania.
 | `seria_2026-12-18_041005_1e76f2` | FinQA | Gemma 4 31B | llama.cpp 165 |
 | `seria_2026-12-18_050313_ebfa7b` | BookSQL | Gemma 4 31B | llama.cpp 70 |
 
-Spoločná tabuľka, grafy a štatistické testy: `analyza_out/porovnanie_pc_final/`.
+Spoločná tabuľka a štatistické testy PC: `analyza_out/porovnanie_pc_final/`.
+
+## Mac, 26.–29. 12. 2026
+
+MacBook Pro M5, 16 GB. MLX-LM používa iné váhy (MLX 4-bit). Odpovede všetkých frameworkov
+sa medzi opakovaniami nemenili.
+
+| Séria | Dataset | Model | Frameworky: správne |
+|---|---|---|---|
+| `seria_2026-12-26_234923_acb4ad` | FinQA | Gemma 4 E4B | llama.cpp 150, Ollama 150, LM Studio 150, MLX-LM 140 |
+| `seria_2026-12-27_052741_ef6001` | BookSQL | Gemma 4 E4B | llama.cpp 43, Ollama 43, LM Studio 43, MLX-LM 71 |
+| `seria_2026-12-28_022217_c0a7b1` | FinQA | Qwen3.5-9B | llama.cpp 155, Ollama 155, LM Studio 155, MLX-LM 140 |
+| `seria_2026-12-29_024937_1cb21a` | BookSQL | Qwen3.5-9B | llama.cpp 36, Ollama 36, LM Studio 36, MLX-LM 37 |
+
+Grafy zo všetkých sérií a ich hodnoty: `analyza_out/grafy/`.

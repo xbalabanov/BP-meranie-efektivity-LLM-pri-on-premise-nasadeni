@@ -24,7 +24,7 @@ skripty/
                         servery (štart, zastavenie, overené uvoľnenie), metadata (run.json)
   datasety/             finqa (prompt, skórovanie), booksql (SQL vykonanie, skórovanie), nacitanie (vzorky)
   analyza.py            súhrn, audit odpovedí, opakovania, kategórie (len z uložených dát)
-  grafy.py              grafy jednej série alebo porovnanie viacerých
+  grafy.py              šesť grafov do práce zo sérií z PC a Macu (PDF, PNG a hodnoty.csv)
   zhoda_odpovedi.py     zhoda odpovedí dvoch behov + McNemar; --matica pre všetky dvojice
   rozsir_vzorku.py      pevné vzorky v data/vzorky/
 config/                 frameworks_mac*.json (MacBook), frameworks_linux*.json (server), jeden súbor na model
@@ -76,8 +76,7 @@ Presnosť by mala vyjsť podobne, časy a energia závisia od hardvéru a verzi�
 
 ```bash
 python3 skripty/analyza.py --input vysledky/seria_<…>/behy --out analyza_out/seria_<…>
-python3 skripty/grafy.py analyza_out/seria_<…>                       # grafy jednej série
-python3 skripty/grafy.py analyza_out/<A> analyza_out/<B> --out <cieľ>  # porovnanie viacerých
+python3 skripty/grafy.py analyza_out/seria_*                          # grafy do analyza_out/grafy/
 python3 skripty/zhoda_odpovedi.py analyza_out/seria_<…> --matica       # zhoda odpovedí medzi behmi
 python3 -m unittest discover -s tests
 ```
