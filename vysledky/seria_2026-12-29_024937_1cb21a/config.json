@@ -1,0 +1,95 @@
+{
+  "_poznamka": "Qwen3.5-9B na Macu pre porovnanie modelov s Gemma 4 E4B na všetkých štyroch frameworkoch. Ollama a LM Studio používajú rovnaký GGUF (Ollama vlastnú kópiu blobu, LM Studio symbolický odkaz na súbor llama.cpp cache).",
+  "platform": "m5",
+  "context": 16384,
+  "frameworks": [
+    {
+      "name": "llama.cpp",
+      "enabled": true,
+      "api": "openai",
+      "backend": "Metal",
+      "base_url": "http://localhost:8080/v1",
+      "model": "unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+      "model_slug": "qwen3.5-9b",
+      "quant": "Q4_K_M",
+      "start_cmd": "llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M -c 16384 --jinja --reasoning off --port 8080 -ngl 99",
+      "stop_cmd": null,
+      "version_cmd": "llama-server --version",
+      "process_names": [
+        "llama-server"
+      ],
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "_poznamka": "Rovnaké prepínače ako pri Gemma 4 E4B. Qwen3.5 má predvolene zapnuté thinking: --reasoning off aj enable_thinking=false; skontrolovať reasoning_chars = 0 a rozumný počet tokenov."
+    },
+    {
+      "name": "ollama",
+      "enabled": true,
+      "api": "ollama",
+      "backend": "Metal",
+      "base_url": "http://localhost:11434",
+      "model": "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+      "model_slug": "qwen3.5-9b",
+      "quant": "Q4_K_M",
+      "start_cmd": null,
+      "stop_cmd": "ollama stop hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+      "version_cmd": "ollama --version",
+      "process_names": [
+        "ollama"
+      ],
+      "extra_body": {},
+      "_poznamka": "Natívny klient posiela think:false a num_ctx. Model stiahnuť: ollama pull hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M."
+    },
+    {
+      "name": "lmstudio",
+      "enabled": true,
+      "api": "openai",
+      "backend": "Metal",
+      "base_url": "http://localhost:1234/v1",
+      "model": "bp-qwen3.5-9b",
+      "model_slug": "qwen3.5-9b",
+      "quant": "Q4_K_M",
+      "start_cmd": "lms load qwen3.5-9b --identifier bp-qwen3.5-9b --context-length 16384 --gpu max --parallel 1 -y && lms server start --port 1234",
+      "stop_cmd": "lms server stop",
+      "version_cmd": "echo $(lms --version), engine $(ls -t ~/.lmstudio/extensions/backends | grep llama.cpp | head -1)",
+      "process_names": [
+        "LM Studio",
+        "Bionic",
+        "llmster",
+        "llama-server"
+      ],
+      "extra_body": {
+        "reasoning_effort": "none",
+        "repeat_penalty": 1.0
+      },
+      "_poznamka": "Symbolický odkaz na rovnaký GGUF ako llama.cpp. modelKey 'qwen3.5-9b' overiť cez lms ls --json. reasoning_effort=none vypína thinking; overiť reasoning_chars=0 v quick teste. repeat_penalty=1.0: LM Studio má predvolene repeatPenalty 1.1, llama.cpp/Ollama 1.0; bez neho LM Studio dávalo iné odpovede (diagnostika 12.12: zhoda s llama.cpp 3/200 → 199/200).",
+      "start_mode": "oneshot",
+      "model_file": "/Users/maksymbalabanov/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf"
+    },
+    {
+      "name": "mlx-lm",
+      "enabled": true,
+      "api": "openai",
+      "backend": "MLX",
+      "base_url": "http://localhost:8081/v1",
+      "model": "mlx-community/Qwen3.5-9B-4bit",
+      "model_slug": "qwen3.5-9b",
+      "quant": "mlx-4bit",
+      "start_cmd": ".venv/bin/mlx_lm.server --model mlx-community/Qwen3.5-9B-4bit --port 8081",
+      "stop_cmd": null,
+      "version_cmd": ".venv/bin/python -c \"import mlx_lm; print(mlx_lm.__version__)\"",
+      "process_names": [
+        "mlx_lm.server"
+      ],
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "_poznamka": "mlx-community/Qwen3.5-9B-4bit (konverzia mlx-vlm 0.3.12, 4 bit, group 64; mlx-lm 0.32.2 načíta len jazykovú časť). Iné 4-bit váhy ako GGUF -> uviesť ako limitáciu."
+    }
+  ]
+}
