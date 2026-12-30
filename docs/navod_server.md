@@ -10,8 +10,8 @@
 | RAM | 251 GB |
 | GPU | **2× NVIDIA GeForce RTX 4090, 24 GB**, ovládač 580.159.03, CUDA 13.0. Meriame **len GPU 0** (UUID `GPU-5b95655b-4584-62f0-86a4-8840e0196959`) |
 | Repozitár | `~/BP`, konfigurácia `config/frameworks_linux.json` |
-| Ollama | vlastná inštancia na porte **11435**, pevná verzia **0.40.4** (ako Mac) v `~/.local/share/bp-ollama/ollama-0.40.4` |
-| llama.cpp | `~/llama.cpp`, build **10964** (ako Mac), CUDA 12.8 z `~/cuda-12.8`, sm_89 |
+| Ollama | vlastná inštancia na porte **11435**, pevná verzia **0.40.4** v `~/.local/share/bp-ollama/ollama-0.40.4` |
+| llama.cpp | `~/llama.cpp`, build **10964**, CUDA 12.8 z `~/cuda-12.8`, sm_89 |
 | vLLM | `~/BP/.venv-vllm`, **0.35.0**, torch 2.14.0+cu130 |
 
 **Neplatí pre meranie:** systémová `/usr/bin/ollama` (0.13.5, nepozná Gemma 4), snap Ollama
