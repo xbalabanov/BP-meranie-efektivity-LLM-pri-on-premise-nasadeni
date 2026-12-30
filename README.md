@@ -88,3 +88,17 @@ git commitu. Metriky (tok/s, TTFT, čas a energia na správnu odpoveď, pamäť)
 
 Známe obmedzenia: MLX-LM a vLLM používajú iné váhy než GGUF (MLX 4-bit; vLLM BF16, FP8 alebo AWQ podľa modelu); energia na Macu a na serveri
 má inú hranicu merania; pamäť na Macu (unified memory) nemá spoľahlivú procesovú metriku.
+
+## Dáta a licencie
+
+- FinQA (Chen et al., 2021): licencia MIT, [data/finqa/LICENSE](data/finqa/LICENSE).
+- BookSQL (Kumar et al., 2024), <https://huggingface.co/datasets/Exploration-Lab/BookSQL>: licencia
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), iba nekomerčné použitie.
+  Databáza a súbor otázok nie sú súčasťou repozitára. Priečinky `vysledky/` a `analyza_out/` obsahujú
+  referenčné SQL dotazy 200 vybraných otázok z validačnej časti a zdieľajú sa pod rovnakou licenciou.
+- Licencia MIT v súbore `LICENSE` sa vzťahuje iba na zdrojový kód, nie na dáta z datasetov.
+
+## Použitie umelej inteligencie
+
+Pri tvorbe kódu, testov a dokumentácie bol použitý nástroj Claude Code (Anthropic).
+Podrobnosti sú uvedené v bakalárskej práci.
