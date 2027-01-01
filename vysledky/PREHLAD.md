@@ -40,3 +40,9 @@ sa medzi opakovaniami nemenili.
 | `seria_2026-12-29_024937_1cb21a` | BookSQL | Qwen3.5-9B | llama.cpp 36, Ollama 36, LM Studio 36, MLX-LM 37 |
 
 Grafy zo všetkých sérií a ich hodnoty: `analyza_out/grafy/`.
+
+## Doplnkové meranie, 30. 12. 2026
+
+`seria_2026-12-30_084023_2d40ef`: príkon CPU a GPU pri Ollame a llama.cpp na MacBooku, Gemma 4 E4B,
+50 otázok BookSQL, 2 opakovania. Nepatrí do hlavných výsledkov. Výpis z powermetrics:
+`analyza_out/seria_2026-12-30_084023_2d40ef/prikon_powermetrics.txt`.
